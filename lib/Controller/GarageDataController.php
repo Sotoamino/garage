@@ -37,6 +37,7 @@ final class GarageDataController extends OCSController {
         $year = (int)date('Y');
         $yearExpenses = $this->sumForYear($uid, $year);
         $fuelCents = $this->sumForYear($uid, $year, 'garage_fuel', 'fill_date');
+        $serviceCents = $this->sumForYear($uid, $year, 'garage_services', 'service_date');
         return new DataResponse([
             'vehicles' => $vehicles,
             'recentServices' => $services,
@@ -48,6 +49,7 @@ final class GarageDataController extends OCSController {
                 'upcomingReminders' => count(array_filter($reminders, static fn(array $r): bool => ($r['status'] ?? 'open') === 'open')),
                 'annualExpensesCents' => $yearExpenses,
                 'annualFuelCents' => $fuelCents,
+                'annualServiceCents' => $serviceCents,
             ],
         ]);
     }
@@ -254,7 +256,7 @@ final class GarageDataController extends OCSController {
 
     private function sumForYear(string $uid, int $year, string $table = 'garage_expenses', string $dateColumn = 'expense_date'): int {
         $query = $this->db->getQueryBuilder();
-        $amountColumn = $table === 'garage_fuel' ? 'total_cents' : 'amount_cents';
+        $amountColumn = in_array($table, ['garage_fuel', 'garage_services'], true) ? 'total_cents' : 'amount_cents';
         $query->selectAlias($query->func()->sum($amountColumn), 'total')
             ->from($table)
             ->where($query->expr()->eq('uid', $query->createNamedParameter($uid)))

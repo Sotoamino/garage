@@ -42,7 +42,7 @@ const dateLabel = value => value ? new Intl.DateTimeFormat('fr-FR', { dateStyle:
 const filtered = list => list.filter(x => selectedVehicle.value === 'all' || String(x.vehicle_id) === String(selectedVehicle.value))
 const visibleVehicles = computed(() => vehicles.value.filter(v => [v.name,v.brand,v.model,v.registration].some(x => String(x || '').toLowerCase().includes(search.value.toLowerCase()))))
 const yearFuel = computed(() => dashboard.value.stats?.annualFuelCents || 0)
-const yearCosts = computed(() => (dashboard.value.stats?.annualExpensesCents || 0) + yearFuel.value)
+const yearCosts = computed(() => (dashboard.value.stats?.annualExpensesCents || 0) + yearFuel.value + (dashboard.value.stats?.annualServiceCents || 0))
 const linkedBudgetIds = computed(() => new Set(fuelEntries.value.map(x => Number(x.budget_transaction_id)).filter(Boolean)))
 const unlinkedBudgetTransactions = computed(() => budgetTransactions.value.filter(t => !linkedBudgetIds.value.has(Number(t.id))))
 const vehicleName = id => vehicles.value.find(v => String(v.id) === String(id))?.name || 'Véhicule'
