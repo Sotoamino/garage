@@ -5,14 +5,28 @@ const vehicles = ref([])
 const loading = ref(true)
 const saving = ref(false)
 const archivingId = ref(null)
+const editingId = ref(null)
 const error = ref('')
 const notice = ref('')
 const name = ref('')
 const registration = ref('')
 const year = ref('')
+const search = ref('')
+const editName = ref('')
+const editRegistration = ref('')
+const editYear = ref('')
 
 const endpoint = () => OC.generateUrl('/ocs/v2.php/apps/garage/api/v1/vehicles?format=json')
 const vehicleCount = computed(() => vehicles.value.length)
+const filteredVehicles = computed(() => {
+  const term = search.value.trim().toLocaleLowerCase('fr')
+  if (!term) return vehicles.value
+  return vehicles.value.filter((vehicle) => [
+    vehicle.name,
+    vehicle.registration,
+    vehicle.year,
+  ].some((value) => String(value ?? '').toLocaleLowerCase('fr').includes(term)))
+})
 
 async function apiRequest(path = '', options = {}) {
   const response = await fetch(endpoint() + path, {
@@ -25,8 +39,6 @@ async function apiRequest(path = '', options = {}) {
     },
   })
 
-  // Some OCS responses (notably successful write operations) may have an
-  // empty body. A successful HTTP status must not fail on JSON.parse('').
   const raw = await response.text()
   let payload = null
   if (raw.trim() !== '') {
@@ -56,7 +68,10 @@ async function loadVehicles() {
   error.value = ''
   try {
     const data = await apiRequest()
-    vehicles.value = Array.isArray(data) ? data : []
+    if (!Array.isArray(data)) {
+      throw new Error('La réponse du serveur ne contient pas une liste de véhicules.')
+    }
+    vehicles.value = data
   } catch (exception) {
     error.value = exception.message || 'Impossible de charger les véhicules.'
   } finally {
@@ -92,8 +107,52 @@ async function createVehicle() {
   }
 }
 
+function startEdit(vehicle) {
+  editingId.value = vehicle.id
+  editName.value = vehicle.name ?? ''
+  editRegistration.value = vehicle.registration ?? ''
+  editYear.value = vehicle.year ?? ''
+  error.value = ''
+  notice.value = ''
+}
+
+function cancelEdit() {
+  editingId.value = null
+  editName.value = ''
+  editRegistration.value = ''
+  editYear.value = ''
+}
+
+async function saveEdit(vehicle) {
+  if (!editName.value.trim()) {
+    error.value = 'Le nom du véhicule est obligatoire.'
+    return
+  }
+
+  saving.value = true
+  error.value = ''
+  notice.value = ''
+  try {
+    await apiRequest('/' + vehicle.id, {
+      method: 'PUT',
+      body: JSON.stringify({
+        name: editName.value.trim(),
+        registration: editRegistration.value.trim() || null,
+        year: editYear.value ? Number(editYear.value) : null,
+      }),
+    })
+    cancelEdit()
+    await loadVehicles()
+    if (!error.value) notice.value = 'Les informations du véhicule ont été mises à jour.'
+  } catch (exception) {
+    error.value = exception.message || 'Impossible de modifier le véhicule.'
+  } finally {
+    saving.value = false
+  }
+}
+
 async function archiveVehicle(vehicle) {
-  if (!window.confirm('Archiver ' + vehicle.name + ' ?')) return
+  if (!window.confirm('Archiver ' + vehicle.name + ' ?\nLe véhicule ne sera plus affiché dans votre garage actif.')) return
 
   error.value = ''
   notice.value = ''
@@ -101,6 +160,7 @@ async function archiveVehicle(vehicle) {
   try {
     await apiRequest('/' + vehicle.id, { method: 'DELETE' })
     vehicles.value = vehicles.value.filter((item) => String(item.id) !== String(vehicle.id))
+    if (editingId.value === vehicle.id) cancelEdit()
     notice.value = vehicle.name + ' a été archivé.'
   } catch (exception) {
     error.value = exception.message || 'Impossible d’archiver le véhicule.'
@@ -166,38 +226,74 @@ onMounted(loadVehicles)
           <span class="garage__eyebrow">VUE D’ENSEMBLE</span>
           <h2 id="garage-vehicles-title">Mes véhicules</h2>
         </div>
-        <span v-if="!loading" class="garage__list-count">{{ vehicleCount }} au total</span>
+        <div class="garage__list-actions">
+          <span v-if="!loading" class="garage__list-count">{{ vehicleCount }} au total</span>
+          <button class="garage__refresh" type="button" :disabled="loading" @click="loadVehicles" aria-label="Actualiser la liste" title="Actualiser">↻</button>
+        </div>
       </div>
+
+      <label v-if="!loading && vehicles.length" class="garage__search">
+        <span aria-hidden="true">⌕</span>
+        <input v-model="search" type="search" placeholder="Rechercher par nom, immatriculation ou année…" aria-label="Rechercher un véhicule">
+        <button v-if="search" type="button" @click="search = ''" aria-label="Effacer la recherche">×</button>
+      </label>
 
       <div v-if="loading" class="garage__state">
         <span class="garage__spinner" aria-hidden="true"></span>
         <p>Chargement de votre garage…</p>
       </div>
 
-      <div v-else-if="vehicles.length" class="garage__grid">
-        <article v-for="vehicle in vehicles" :key="vehicle.id" class="garage__vehicle">
-          <div class="garage__vehicle-top">
-            <span class="garage__vehicle-icon" aria-hidden="true">🚗</span>
-            <button
-              class="garage__archive"
-              type="button"
-              :disabled="archivingId === vehicle.id"
-              @click="archiveVehicle(vehicle)"
-            >
-              {{ archivingId === vehicle.id ? 'Archivage…' : 'Archiver' }}
-            </button>
-          </div>
-          <h3>{{ vehicle.name }}</h3>
-          <div class="garage__vehicle-details">
-            <span v-if="vehicle.registration">
-              <span aria-hidden="true">▤</span> {{ vehicle.registration }}
-            </span>
-            <span v-else class="garage__detail-muted">Immatriculation non renseignée</span>
-            <span v-if="vehicle.year">
-              <span aria-hidden="true">◷</span> {{ vehicle.year }}
-            </span>
-          </div>
+      <div v-else-if="filteredVehicles.length" class="garage__grid">
+        <article v-for="vehicle in filteredVehicles" :key="vehicle.id" class="garage__vehicle">
+          <template v-if="editingId === vehicle.id">
+            <div class="garage__vehicle-top">
+              <span class="garage__vehicle-icon" aria-hidden="true">✎</span>
+              <span class="garage__editing-label">MODIFICATION</span>
+            </div>
+            <form class="garage__edit-form" @submit.prevent="saveEdit(vehicle)">
+              <label class="garage__field">
+                <span>Nom du véhicule</span>
+                <input v-model.trim="editName" maxlength="128" required>
+              </label>
+              <label class="garage__field">
+                <span>Immatriculation</span>
+                <input v-model.trim="editRegistration" maxlength="32" placeholder="Facultatif">
+              </label>
+              <label class="garage__field">
+                <span>Année</span>
+                <input v-model.number="editYear" type="number" min="1886" :max="new Date().getFullYear() + 1" placeholder="Facultatif">
+              </label>
+              <div class="garage__edit-actions">
+                <button class="garage__submit" type="submit" :disabled="saving">{{ saving ? 'Enregistrement…' : 'Enregistrer' }}</button>
+                <button class="garage__secondary" type="button" :disabled="saving" @click="cancelEdit">Annuler</button>
+              </div>
+            </form>
+          </template>
+          <template v-else>
+            <div class="garage__vehicle-top">
+              <span class="garage__vehicle-icon" aria-hidden="true">🚗</span>
+              <div class="garage__vehicle-actions">
+                <button class="garage__icon-button" type="button" @click="startEdit(vehicle)" :aria-label="'Modifier ' + vehicle.name" title="Modifier">✎</button>
+                <button class="garage__archive" type="button" :disabled="archivingId === vehicle.id" @click="archiveVehicle(vehicle)">
+                  {{ archivingId === vehicle.id ? 'Archivage…' : 'Archiver' }}
+                </button>
+              </div>
+            </div>
+            <h3>{{ vehicle.name }}</h3>
+            <div class="garage__vehicle-details">
+              <span v-if="vehicle.registration"><span aria-hidden="true">▤</span> {{ vehicle.registration }}</span>
+              <span v-else class="garage__detail-muted">Immatriculation non renseignée</span>
+              <span v-if="vehicle.year"><span aria-hidden="true">◷</span> {{ vehicle.year }}</span>
+            </div>
+          </template>
         </article>
+      </div>
+
+      <div v-else-if="vehicles.length" class="garage__empty garage__empty--compact">
+        <span class="garage__empty-icon" aria-hidden="true">⌕</span>
+        <h3>Aucun résultat</h3>
+        <p>Aucun véhicule ne correspond à « {{ search }} ».</p>
+        <button class="garage__secondary" type="button" @click="search = ''">Effacer la recherche</button>
       </div>
 
       <div v-else class="garage__empty">
