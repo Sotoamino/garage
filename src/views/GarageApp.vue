@@ -112,6 +112,7 @@ function openModal(type, row = null) {
   modal.value = type
   form.value = row ? { ...row } : {
     vehicleId: currentVehicle.value?.id || vehicles.value[0]?.id || '',
+    brand: '', model: '', fuelType: 'Essence', engine: '', vin: '', firstRegistration: '', purchaseDate: '', purchasePrice: '', currentOdometerKm: '', vehicleNotes: '',
     date: new Date().toISOString().slice(0,10),
     serviceType: 'Entretien courant', title: '', provider: '', description: '',
     odometerKm: '', laborCents: 0, partsCents: 0, nextDueDate: '', nextDueKm: '',
@@ -129,7 +130,13 @@ async function save() {
   try {
     const f = form.value
     if (modal.value === 'vehicle') {
-      await api('vehicles', { method: 'POST', body: JSON.stringify({ name: f.name, registration: f.registration || null, year: f.year ? Number(f.year) : null }) })
+      await api('vehicles', { method: 'POST', body: JSON.stringify({
+        name: f.name, registration: f.registration || null, year: f.year ? Number(f.year) : null,
+        brand: f.brand || null, model: f.model || null, fuelType: f.fuelType || null, engine: f.engine || null,
+        vin: f.vin || null, firstRegistration: f.firstRegistration || null, purchaseDate: f.purchaseDate || null,
+        purchasePriceCents: f.purchasePrice ? toCents(f.purchasePrice) : null,
+        currentOdometerKm: f.currentOdometerKm ? Number(f.currentOdometerKm) : null, notes: f.vehicleNotes || null,
+      }) })
     } else if (modal.value === 'service') {
       await api('services', { method: 'POST', body: JSON.stringify({
         vehicleId: Number(f.vehicleId), serviceDate: f.date, serviceType: f.serviceType, title: f.title,
@@ -311,7 +318,13 @@ onMounted(async () => { await refresh(); await loadBudget() })
         <form @submit.prevent="save">
           <template v-if="modal === 'vehicle'">
             <label>Nom du véhicule *<input v-model.trim="form.name" required maxlength="128" placeholder="Ex. voiture principale"></label>
-            <div class="form-grid"><label>Immatriculation<input v-model.trim="form.registration" placeholder="AB-123-CD"></label><label>Année<input v-model.number="form.year" type="number" min="1886" :max="new Date().getFullYear()+1"></label></div>
+            <div class="form-grid"><label>Marque<input v-model.trim="form.brand" placeholder="MG, Opel…"></label><label>Modèle<input v-model.trim="form.model" placeholder="MG3 Hybrid+"></label></div>
+            <div class="form-grid"><label>Immatriculation<input v-model.trim="form.registration" placeholder="AB-123-CD"></label><label>Année modèle<input v-model.number="form.year" type="number" min="1886" :max="new Date().getFullYear()+1"></label></div>
+            <div class="form-grid"><label>Motorisation<select v-model="form.fuelType"><option>Essence</option><option>Diesel</option><option>Hybride</option><option>Hybride rechargeable</option><option>Électrique</option><option>GPL</option><option>Autre</option></select></label><label>Moteur / finition<input v-model.trim="form.engine" placeholder="1.5 Hybrid+"></label></div>
+            <div class="form-grid"><label>Première mise en circulation<input v-model="form.firstRegistration" type="date"></label><label>Date d'achat<input v-model="form.purchaseDate" type="date"></label></div>
+            <div class="form-grid"><label>Prix d'achat (€)<input v-model="form.purchasePrice" type="number" min="0" step="0.01"></label><label>Kilométrage actuel<input v-model="form.currentOdometerKm" type="number" min="0"></label></div>
+            <label>Numéro VIN<input v-model.trim="form.vin" maxlength="32"></label>
+            <label>Notes<textarea v-model="form.vehicleNotes" rows="2"></textarea></label>
           </template>
           <template v-else>
             <label>Véhicule<select v-model="form.vehicleId" required><option v-for="v in vehicles" :key="v.id" :value="v.id">{{ v.name }}</option></select></label>
