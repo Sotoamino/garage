@@ -19,10 +19,6 @@ final class Version000000Date20261202000000 extends SimpleMigrationStep {
     public function changeSchema(IOutput $output, Closure $schemaClosure, array $options): ?ISchemaWrapper {
         $schema = $schemaClosure();
 
-        if ($schema->hasTable('garage_vehicles')) {
-            return null;
-        }
-
         $table = $schema->createTable('garage_vehicles');
         $table->addColumn('id', Types::BIGINT, [
             'autoincrement' => true,
