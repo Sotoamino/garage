@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5.0 - 2026-12-02
+
+### Added
+- Dashboard overview with live fleet indicators based on saved vehicle data.
+- Fleet cards with vehicle identification, model year and creation date.
+- Vehicle search and sorting by date, name or model year.
+- Add/edit dialog instead of expanding forms inside vehicle cards.
+- Responsive two-column dashboard with a compact mobile layout.
+- Explicit scroll container for the Nextcloud app content.
+- Nextcloud navigation metadata using the supported `navigations/navigation` structure.
+- App icon in the expected `img/app.svg` directory.
+
+### Fixed
+- Garage now registers its launcher entry using the Nextcloud 35 metadata schema.
+- The dashboard no longer relies on a tall inline edit card that can extend below the viewport.
+- Scroll is explicitly enabled on the Garage app content area.
+
 ## 0.4.0 - 2026-12-02
 
 ### Added
