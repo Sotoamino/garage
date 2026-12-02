@@ -3,9 +3,9 @@
       xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
     <id>garage</id>
     <name>Garage</name>
-    <summary>Gestion personnelle de véhicules</summary>
-    <description>Suivi des véhicules, de leur entretien et de leurs dépenses.</description>
-    <version>0.4.0</version>
+    <summary>Tableau de bord personnel de gestion automobile</summary>
+    <description>Gérez votre parc automobile et centralisez les informations de vos véhicules.</description>
+    <version>0.5.0</version>
     <licence>agpl</licence>
     <author>Garage contributors</author>
     <namespace>Garage</namespace>
@@ -14,10 +14,14 @@
         <nextcloud min-version="35" />
         <php min-version="8.3" />
     </dependencies>
-    <navigation>
-        <name>Garage</name>
-        <route>garage.page.index</route>
-        <icon>app.svg</icon>
-        <order>20</order>
-    </navigation>
+    <navigations>
+        <navigation>
+            <id>garage</id>
+            <name>Garage</name>
+            <route>garage.page.index</route>
+            <icon>app.svg</icon>
+            <order>20</order>
+            <type>link</type>
+        </navigation>
+    </navigations>
 </info>
