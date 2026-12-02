@@ -116,6 +116,21 @@ final class VehicleService {
         return $this->findForUser($uid, $id);
     }
 
+    public function updatePhoto(string $uid, int $id, array $photo): array {
+        $this->findForUser($uid, $id);
+        $query = $this->db->getQueryBuilder();
+        $query->update('garage_vehicles');
+        foreach (['photo_url', 'photo_page_url', 'photo_title', 'photo_author', 'photo_license', 'photo_license_url'] as $field) {
+            $query->set($field, $query->createNamedParameter($photo[$field] ?? null));
+        }
+        $query->set('updated_at', $query->createNamedParameter(time()))
+            ->where($query->expr()->eq('id', $query->createNamedParameter($id)))
+            ->andWhere($query->expr()->eq('uid', $query->createNamedParameter($uid)))
+            ->andWhere($query->expr()->isNull('deleted_at'))
+            ->executeStatement();
+        return $this->findForUser($uid, $id);
+    }
+
     public function softDelete(string $uid, int $id): void {
         $this->findForUser($uid, $id);
 
