@@ -8,3 +8,5 @@ styleElement.textContent = styles
 document.head.appendChild(styleElement)
 
 createApp(GarageApp).mount('#garage-app')
+
+// Garage 0.6.0 — full vehicle management workspace.
