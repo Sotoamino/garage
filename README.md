@@ -15,9 +15,9 @@ Le conteneur Nextcloud n'a pas besoin de Node.js ni de npm : le frontend est com
 
 ## État
 
-La version 0.5.0 fournit un tableau de bord responsive, des indicateurs calculés à partir du parc enregistré, la recherche et le tri des véhicules, ainsi que l'ajout, la modification et l'archivage via l'API OCS. Les données restent isolées par UID Nextcloud.
+La version 0.6.0 apporte un espace de gestion automobile pleine largeur : profils de véhicules, carnet d'entretien, carburant, dépenses, échéances et première intégration à l'API REST de Budget pour créer une dépense à partir d'un plein. Les données Garage restent isolées par UID Nextcloud. Budget conserve la synchronisation bancaire ; Garage ne se connecte jamais directement aux banques.
 
-Cette version n'est pas encore certifiée pour la production. La migration, l'autowiring, les requêtes DBAL et les échanges OCS doivent être testés sur une instance Nextcloud 35 jetable avant toute installation sur une instance contenant des données importantes.
+Cette version n'est pas encore certifiée pour la production. Les nouvelles migrations, les requêtes DBAL, l'API Budget et les échanges OCS doivent être testés sur une instance Nextcloud 35 de validation avec sauvegarde vérifiée avant toute installation sur une instance contenant des données importantes.
 
 ## Développement frontend
 
