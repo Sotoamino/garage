@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.0 - 2026-12-02
+
+### Added
+- Search vehicle photos automatically by make, model and year using Wikimedia Commons.
+- Preview candidate images and explicitly select the correct vehicle photo.
+- Store the image URL, source page, title, author and license metadata on the vehicle profile.
+- Display vehicle photos in the fleet cards with attribution and source links.
+
+### Notes
+- Images are served by Wikimedia Commons; Garage does not copy or rehost the image files.
+- Photo search requires outbound HTTPS access from the Nextcloud server to Wikimedia Commons.
+- PHP syntax, frontend build and runtime API behavior still require validation on the target Nextcloud instance.
+
 ## 0.6.0 - 2026-12-02
 
 ### Added

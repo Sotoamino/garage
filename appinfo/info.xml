@@ -5,7 +5,7 @@
     <name>Garage</name>
     <summary>Tableau de bord personnel de gestion automobile</summary>
     <description>Gérez votre parc automobile et centralisez les informations de vos véhicules.</description>
-    <version>0.6.0</version>
+    <version>0.7.0</version>
     <licence>agpl</licence>
     <author>Garage contributors</author>
     <namespace>Garage</namespace>
