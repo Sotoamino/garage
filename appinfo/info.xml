@@ -17,6 +17,7 @@
     <navigation>
         <name>Garage</name>
         <route>garage.page.index</route>
+        <icon>app.svg</icon>
         <order>20</order>
     </navigation>
 </info>
