@@ -57,7 +57,11 @@ final class BudgetApiService {
     private function password(string $uid): string {
         $encrypted = $this->config->getUserValue($uid, 'garage', 'budget_app_password', '');
         if ($encrypted === '') throw new RuntimeException('Budget n’est pas connecté.');
-        return $this->crypto->decrypt($encrypted);
+        try {
+            return $this->crypto->decrypt($encrypted);
+        } catch (\\Throwable $exception) {
+            throw new RuntimeException('Le secret Budget ne peut pas être déchiffré. Reconnectez Budget.');
+        }
     }
 
     private function request(string $uid, string $password, string $method, string $path, array $body = []): array {
@@ -74,7 +78,11 @@ final class BudgetApiService {
             $options['headers'] = $headers;
             $options['body'] = http_build_query($body);
         }
-        $response = $this->clients->newClient()->request($method, $url, $options);
+        try {
+            $response = $this->clients->newClient()->request($method, $url, $options);
+        } catch (\\Throwable $exception) {
+            throw new RuntimeException('Impossible de joindre l’API Budget depuis Nextcloud. Vérifiez la résolution DNS et le routage HTTP interne.');
+        }
         $status = $response->getStatusCode();
         $raw = $response->getBody();
         $json = json_decode($raw, true);
