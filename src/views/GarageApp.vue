@@ -33,6 +33,7 @@ const nav = [
   { id: 'fuel', label: 'Carburant', icon: '⛽' },
   { id: 'expenses', label: 'Dépenses', icon: '€' },
   { id: 'reminders', label: 'Échéances', icon: '◷' },
+  { id: 'statistics', label: 'Statistiques', icon: '▥' },
   { id: 'documents', label: 'Documents', icon: '▤' },
   { id: 'settings', label: 'Intégrations', icon: '⚙' },
 ]
@@ -43,6 +44,41 @@ const filtered = list => list.filter(x => selectedVehicle.value === 'all' || Str
 const visibleVehicles = computed(() => vehicles.value.filter(v => [v.name,v.brand,v.model,v.registration].some(x => String(x || '').toLowerCase().includes(search.value.toLowerCase()))))
 const yearFuel = computed(() => dashboard.value.stats?.annualFuelCents || 0)
 const yearCosts = computed(() => (dashboard.value.stats?.annualExpensesCents || 0) + yearFuel.value + (dashboard.value.stats?.annualServiceCents || 0))
+const averageConsumption = computed(() => {
+  const rows = filtered(fuelEntries.value).map(x => ({ ...x, odo: Number(x.odometer_km), liters: Number(x.liters_milli) / 1000, full: Boolean(Number(x.full_tank)) })).filter(x => x.odo > 0).sort((a,b) => a.odo - b.odo)
+  let previousFull = null
+  let litersSinceFull = 0
+  let totalLiters = 0
+  let totalKm = 0
+  for (const row of rows) {
+    if (previousFull === null) {
+      if (row.full) previousFull = row
+      continue
+    }
+    litersSinceFull += row.liters
+    if (row.full) {
+      const distance = row.odo - previousFull.odo
+      if (distance > 0) {
+        totalLiters += litersSinceFull
+        totalKm += distance
+      }
+      previousFull = row
+      litersSinceFull = 0
+    }
+  }
+  return totalKm > 0 ? totalLiters / totalKm * 100 : null
+})
+const expenseBreakdown = computed(() => {
+  const fuel = filtered(fuelEntries.value).reduce((a,x)=>a+Number(x.total_cents||0),0)
+  const service = filtered(services.value).reduce((a,x)=>a+Number(x.total_cents||0),0)
+  const other = filtered(expenses.value).reduce((a,x)=>a+Number(x.amount_cents||0),0)
+  const total = fuel + service + other
+  return [
+    { label:'Carburant', amount:fuel, color:'fuel' },
+    { label:'Entretiens', amount:service, color:'service' },
+    { label:'Autres dépenses', amount:other, color:'other' },
+  ].map(x=>({...x, percent:total ? x.amount/total*100 : 0})).filter(x=>x.amount>0)
+})
 const linkedBudgetIds = computed(() => new Set(fuelEntries.value.map(x => Number(x.budget_transaction_id)).filter(Boolean)))
 const unlinkedBudgetTransactions = computed(() => budgetTransactions.value.filter(t => (!t.account_currency || t.account_currency === 'EUR') && !linkedBudgetIds.value.has(Number(t.id))))
 const vehicleName = id => vehicles.value.find(v => String(v.id) === String(id))?.name || 'Véhicule'
@@ -311,7 +347,7 @@ onMounted(async () => { await refresh(); await loadBudget() })
 
       <section v-else-if="page === 'fuel'" class="page-content">
         <div class="page-heading"><div><span class="eyebrow">SUIVI DE CONSOMMATION</span><h1>Carburant</h1><p>Historique des pleins, prix au litre et consommation moyenne.</p></div><button class="primary-button" @click="openModal('fuel')">＋ Enregistrer un plein</button></div>
-        <div class="metric-grid compact"><article class="metric-card"><span class="metric-icon violet">⛽</span><div><small>VOLUME ENREGISTRÉ</small><strong>{{ (filtered(fuelEntries).reduce((a,x)=>a+Number(x.liters_milli||0),0)/1000).toLocaleString('fr-FR',{maximumFractionDigits:1}) }} L</strong><em>tous les pleins</em></div></article><article class="metric-card"><span class="metric-icon green">€</span><div><small>DÉPENSE CARBURANT</small><strong>{{ money(filtered(fuelEntries).reduce((a,x)=>a+Number(x.total_cents||0),0)) }}</strong><em>historique enregistré</em></div></article><article class="metric-card"><span class="metric-icon blue">◷</span><div><small>NOMBRE DE PLEINS</small><strong>{{ filtered(fuelEntries).length }}</strong><em>enregistrés</em></div></article></div>
+        <div class="metric-grid compact"><article class="metric-card"><span class="metric-icon violet">⛽</span><div><small>VOLUME ENREGISTRÉ</small><strong>{{ (filtered(fuelEntries).reduce((a,x)=>a+Number(x.liters_milli||0),0)/1000).toLocaleString('fr-FR',{maximumFractionDigits:1}) }} L</strong><em>tous les pleins</em></div></article><article class="metric-card"><span class="metric-icon green">€</span><div><small>DÉPENSE CARBURANT</small><strong>{{ money(filtered(fuelEntries).reduce((a,x)=>a+Number(x.total_cents||0),0)) }}</strong><em>historique enregistré</em></div></article><article class="metric-card"><span class="metric-icon blue">◷</span><div><small>NOMBRE DE PLEINS</small><strong>{{ filtered(fuelEntries).length }}</strong><em>enregistrés</em></div></article><article class="metric-card"><span class="metric-icon green">↗</span><div><small>CONSOMMATION MOYENNE</small><strong>{{ averageConsumption === null ? '—' : averageConsumption.toFixed(1).replace('.',',') + ' L' }}</strong><em>{{ averageConsumption === null ? 'Deux pleins complets requis' : 'aux 100 kilomètres' }}</em></div></article></div>
         <section class="panel"><div class="panel-title"><div><span class="eyebrow">CARNET DE CARBURANT</span><h2>Historique des pleins</h2></div><button v-if="budgetStatus.connected" class="text-link" @click="loadBudgetTransactions">Récupérer les dépenses Budget ↻</button><span v-else class="budget-badge">Budget compatible</span></div><div v-if="filtered(fuelEntries).length" class="data-table-wrap"><table class="data-table"><thead><tr><th>DATE</th><th>VÉHICULE</th><th>KILOMÉTRAGE</th><th>VOLUME</th><th>PRIX / L</th><th>STATION</th><th>TOTAL</th></tr></thead><tbody><tr v-for="f in filtered(fuelEntries)" :key="f.id"><td>{{ dateLabel(f.fill_date) }}</td><td>{{ vehicleName(f.vehicle_id) }}</td><td>{{ Number(f.odometer_km).toLocaleString('fr-FR') }} km</td><td>{{ (Number(f.liters_milli)/1000).toFixed(2).replace('.',',') }} L</td><td>{{ (Number(f.unit_price_milli)/1000).toLocaleString('fr-FR',{style:'currency',currency:'EUR'}) }}</td><td>{{ f.station || '—' }}</td><td class="amount">{{ money(f.total_cents) }}</td></tr></tbody></table></div><div v-else class="panel-empty">Aucun plein enregistré. Ajoutez vos pleins pour calculer la consommation et le coût au kilomètre.<button class="subtle-button" @click="openModal('fuel')">＋ Enregistrer un plein</button></div></section>
         <section v-if="budgetStatus.connected" class="panel budget-import-panel"><div class="panel-title"><div><span class="eyebrow">RAPPROCHEMENT BANCAIRE</span><h2>Transactions carburant dans Budget</h2></div><span class="budget-badge">{{ unlinkedBudgetTransactions.length }} à rapprocher</span></div><p class="import-help">Les paiements importés par Budget restent dans Budget. Associez-les ici à un plein pour compléter les litres et le kilométrage sans créer une seconde dépense.</p><div v-if="budgetTransactionsLoading" class="panel-empty">Lecture des transactions Budget…</div><div v-else-if="unlinkedBudgetTransactions.length" class="data-table-wrap"><table class="data-table"><thead><tr><th>DATE</th><th>LIBELLÉ</th><th>COMPTE</th><th>MONTANT</th><th></th></tr></thead><tbody><tr v-for="t in unlinkedBudgetTransactions" :key="t.id"><td>{{ dateLabel(t.date) }}</td><td><b>{{ t.description }}</b><small>{{ t.vendor || '' }}</small></td><td>{{ t.account_name || 'Budget' }}</td><td class="amount">{{ Number(t.amount).toLocaleString('fr-FR',{style:'currency',currency:t.account_currency || 'EUR'}) }}</td><td><button class="subtle-button" @click="openModal('fuel',t)">Compléter le plein →</button></td></tr></tbody></table></div><div v-else class="panel-empty">Aucune transaction à rapprocher. Cliquez sur « Récupérer les dépenses Budget » pour actualiser.</div></section>
         <section class="integration-callout"><span class="integration-logo">B</span><div><b>Synchronisation avec Budget</b><p>Récupérez les paiements carte déjà importés par Budget et associez-les à vos pleins pour éviter les doubles saisies.</p></div><button class="subtle-button" @click="navTo('settings')">Configurer →</button></section>
@@ -326,6 +362,15 @@ onMounted(async () => { await refresh(); await loadBudget() })
       <section v-else-if="page === 'reminders'" class="page-content">
         <div class="page-heading"><div><span class="eyebrow">PLANIFICATION</span><h1>Échéances & rappels</h1><p>Ne ratez plus un entretien, un contrôle technique ou une échéance administrative.</p></div><button class="primary-button" @click="openModal('reminder')">＋ Programmer un rappel</button></div>
         <section class="panel"><div class="panel-title"><div><span class="eyebrow">AGENDA AUTOMOBILE</span><h2>Échéances programmées</h2></div></div><div v-if="filtered(reminders).length" class="reminder-list large"><div v-for="r in filtered(reminders)" :key="r.id" class="reminder-row"><span class="reminder-symbol">◷</span><div class="reminder-copy"><b>{{ r.title }}</b><small>{{ r.reminder_type }} · {{ vehicleName(r.vehicle_id) }}</small></div><span class="reminder-date">{{ r.due_odometer_km ? Number(r.due_odometer_km).toLocaleString('fr-FR') + ' km' : dateLabel(r.due_date) }}</span><span class="reminder-status">{{ r.status }}</span><button class="row-delete" @click="remove('reminders',r.id)">×</button></div></div><div v-else class="panel-empty">Aucun rappel programmé.<button class="subtle-button" @click="openModal('reminder')">＋ Programmer une échéance</button></div></section>
+      </section>
+
+      <section v-else-if="page === 'statistics'" class="page-content">
+        <div class="page-heading"><div><span class="eyebrow">ANALYSE DU PARC</span><h1>Statistiques</h1><p>Comprenez le coût d'utilisation et l'évolution de votre parc automobile.</p></div></div>
+        <div class="metric-grid compact"><article class="metric-card"><span class="metric-icon green">€</span><div><small>COÛTS ENREGISTRÉS</small><strong>{{ money(filtered(expenses).reduce((a,x)=>a+Number(x.amount_cents||0),0)+filtered(services).reduce((a,x)=>a+Number(x.total_cents||0),0)+filtered(fuelEntries).reduce((a,x)=>a+Number(x.total_cents||0),0)) }}</strong><em>sur le périmètre sélectionné</em></div></article><article class="metric-card"><span class="metric-icon violet">⛽</span><div><small>CONSOMMATION MOYENNE</small><strong>{{ averageConsumption === null ? '—' : averageConsumption.toFixed(1).replace('.',',') + ' L/100' }}</strong><em>calculée entre pleins complets</em></div></article><article class="metric-card"><span class="metric-icon blue">🔧</span><div><small>ENTRETIENS</small><strong>{{ filtered(services).length }}</strong><em>interventions enregistrées</em></div></article></div>
+        <div class="dashboard-lower-grid">
+          <section class="panel"><div class="panel-title"><div><span class="eyebrow">RÉPARTITION</span><h2>Répartition des coûts</h2></div></div><div v-if="expenseBreakdown.length" class="stats-breakdown"><div v-for="item in expenseBreakdown" :key="item.label" class="stats-breakdown-row"><div><b>{{ item.label }}</b><strong>{{ money(item.amount) }}</strong></div><div class="stats-track"><span :class="item.color" :style="{width:item.percent+'%'}"></span></div><small>{{ item.percent.toFixed(1).replace('.',',') }} %</small></div></div><div v-else class="panel-empty">Les statistiques apparaîtront lorsque tu auras enregistré des opérations.</div></section>
+          <section class="panel"><div class="panel-title"><div><span class="eyebrow">ACTIVITÉ</span><h2>Volume de suivi</h2></div></div><div class="stats-kpis"><div><span>Pleins enregistrés</span><b>{{ filtered(fuelEntries).length }}</b></div><div><span>Entretiens</span><b>{{ filtered(services).length }}</b></div><div><span>Autres dépenses</span><b>{{ filtered(expenses).length }}</b></div><div><span>Rappels ouverts</span><b>{{ filtered(reminders).filter(r=>r.status==='open').length }}</b></div></div></section>
+        </div>
       </section>
 
       <section v-else-if="page === 'documents'" class="page-content">
