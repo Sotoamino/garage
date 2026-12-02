@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace OCA\\Garage\\Migration;
+namespace OCA\Garage\Migration;
 
 use Closure;
-use OCP\\DB\\ISchemaWrapper;
-use OCP\\DB\\Types;
-use OCP\\Migration\\IOutput;
-use OCP\\Migration\\SimpleMigrationStep;
+use OCP\DB\ISchemaWrapper;
+use OCP\DB\Types;
+use OCP\Migration\IOutput;
+use OCP\Migration\SimpleMigrationStep;
 
 final class Version000000Date20261202233500 extends SimpleMigrationStep {
     public function changeSchema(IOutput $output, Closure $schemaClosure, array $options): ?ISchemaWrapper {

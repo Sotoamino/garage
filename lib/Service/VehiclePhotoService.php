@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace OCA\\Garage\\Service;
+namespace OCA\Garage\Service;
 
-use OCP\\Http\\Client\\IClientService;
+use OCP\Http\Client\IClientService;
 use RuntimeException;
 
 final class VehiclePhotoService {
@@ -114,7 +114,7 @@ final class VehiclePhotoService {
                     'User-Agent' => 'Nextcloud-Garage/0.7 (vehicle photo lookup)',
                 ],
             ]);
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             throw new RuntimeException('Impossible de joindre Wikimedia Commons. Vérifiez la connectivité sortante de Nextcloud.');
         }
         if ($response->getStatusCode() !== 200) {

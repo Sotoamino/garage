@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace OCA\\Garage\\Controller;
+namespace OCA\Garage\Controller;
 
-use OCA\\Garage\\Service\\VehiclePhotoService;
-use OCA\\Garage\\Service\\VehicleService;
-use OCP\\AppFramework\\Http;
-use OCP\\AppFramework\\Http\\Attribute\\NoAdminRequired;
-use OCP\\AppFramework\\Http\\DataResponse;
-use OCP\\AppFramework\\OCSController;
-use OCP\\IRequest;
-use OCP\\IUserSession;
+use OCA\Garage\Service\VehiclePhotoService;
+use OCA\Garage\Service\VehicleService;
+use OCP\AppFramework\Http;
+use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\DataResponse;
+use OCP\AppFramework\OCSController;
+use OCP\IRequest;
+use OCP\IUserSession;
 use RuntimeException;
 
 final class VehiclePhotoController extends OCSController {
@@ -32,7 +32,7 @@ final class VehiclePhotoController extends OCSController {
         try {
             $vehicle = $this->vehicles->findForUser($uid, $id);
             return new DataResponse(['results' => $this->photos->search($vehicle)]);
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             return new DataResponse(['message' => $exception->getMessage()], Http::STATUS_BAD_REQUEST);
         }
     }
@@ -45,7 +45,7 @@ final class VehiclePhotoController extends OCSController {
             $this->vehicles->findForUser($uid, $id);
             $photo = $this->photos->getByTitle($title);
             return new DataResponse($this->vehicles->updatePhoto($uid, $id, $photo));
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             return new DataResponse(['message' => $exception->getMessage()], Http::STATUS_BAD_REQUEST);
         }
     }
@@ -63,7 +63,7 @@ final class VehiclePhotoController extends OCSController {
                 'photo_license' => null,
                 'photo_license_url' => null,
             ]));
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             return new DataResponse(['message' => $exception->getMessage()], Http::STATUS_BAD_REQUEST);
         }
     }
