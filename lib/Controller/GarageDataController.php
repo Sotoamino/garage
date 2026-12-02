@@ -92,6 +92,21 @@ final class GarageDataController extends OCSController {
     }
 
     #[NoAdminRequired]
+    public function linkFuelBudget(int $id, int $budgetTransactionId): DataResponse {
+        $uid = $this->uid();
+        if ($uid === null) return $this->unauthorized();
+        $query = $this->db->getQueryBuilder();
+        $query->update('garage_fuel')
+            ->set('budget_transaction_id', $query->createNamedParameter($budgetTransactionId))
+            ->set('updated_at', $query->createNamedParameter(time()))
+            ->where($query->expr()->eq('id', $query->createNamedParameter($id)))
+            ->andWhere($query->expr()->eq('uid', $query->createNamedParameter($uid)));
+        return $query->executeStatement() > 0
+            ? new DataResponse(['linked' => true])
+            : new DataResponse(['message' => 'Plein introuvable.'], Http::STATUS_NOT_FOUND);
+    }
+
+    #[NoAdminRequired]
     public function deleteFuel(int $id): DataResponse {
         return $this->deleteResponse('garage_fuel', $id);
     }

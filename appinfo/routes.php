@@ -18,6 +18,7 @@ return [
         ['name' => 'GarageData#deleteService', 'url' => '/api/v1/services/{id}', 'verb' => 'DELETE'],
         ['name' => 'GarageData#fuel', 'url' => '/api/v1/fuel', 'verb' => 'GET'],
         ['name' => 'GarageData#createFuel', 'url' => '/api/v1/fuel', 'verb' => 'POST'],
+        ['name' => 'GarageData#linkFuelBudget', 'url' => '/api/v1/fuel/{id}/budget', 'verb' => 'POST'],
         ['name' => 'GarageData#deleteFuel', 'url' => '/api/v1/fuel/{id}', 'verb' => 'DELETE'],
         ['name' => 'GarageData#expenses', 'url' => '/api/v1/expenses', 'verb' => 'GET'],
         ['name' => 'GarageData#createExpense', 'url' => '/api/v1/expenses', 'verb' => 'POST'],
