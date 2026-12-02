@@ -205,7 +205,27 @@ function openModal(type, row = null) {
     category: 'Autre', amount: '', notes: '', reminderType: 'Entretien', dueDate: '', dueOdometerKm: '',
     syncBudget: Boolean(budgetStatus.value.connected), budgetAccountId: budgetAccountId.value, budgetCategoryId: budgetCategoryId.value,
   }
-  form.value = row ? { ...defaults, ...row } : defaults
+  if (type === 'vehicle' && row) {
+    form.value = {
+      ...defaults,
+      id: row.id,
+      name: row.name || '',
+      registration: row.registration || '',
+      year: row.year ? Number(row.year) : '',
+      brand: row.brand || '',
+      model: row.model || '',
+      fuelType: row.fuel_type || 'Essence',
+      engine: row.engine || '',
+      vin: row.vin || '',
+      firstRegistration: row.first_registration || '',
+      purchaseDate: row.purchase_date || '',
+      purchasePrice: row.purchase_price_cents != null ? (Number(row.purchase_price_cents) / 100).toFixed(2) : '',
+      currentOdometerKm: row.current_odometer_km ?? '',
+      vehicleNotes: row.notes || '',
+    }
+  } else {
+    form.value = row ? { ...defaults, ...row } : defaults
+  }
   if (type === 'fuel' && row) {
     form.value = {
       ...form.value,
@@ -227,13 +247,21 @@ async function save() {
     const f = form.value
     notice.value = ''
     if (modal.value === 'vehicle') {
-      await api('vehicles', { method: 'POST', body: JSON.stringify({
+      const vehiclePayload = {
         name: f.name, registration: f.registration || null, year: f.year ? Number(f.year) : null,
         brand: f.brand || null, model: f.model || null, fuelType: f.fuelType || null, engine: f.engine || null,
         vin: f.vin || null, firstRegistration: f.firstRegistration || null, purchaseDate: f.purchaseDate || null,
-        purchasePriceCents: f.purchasePrice ? toCents(f.purchasePrice) : null,
-        currentOdometerKm: f.currentOdometerKm ? Number(f.currentOdometerKm) : null, notes: f.vehicleNotes || null,
-      }) })
+        purchasePriceCents: f.purchasePrice !== '' && f.purchasePrice != null ? toCents(f.purchasePrice) : null,
+        currentOdometerKm: f.currentOdometerKm !== '' && f.currentOdometerKm != null ? Number(f.currentOdometerKm) : null,
+        notes: f.vehicleNotes || null,
+      }
+      if (f.id) {
+        await api('vehicles/' + f.id, { method: 'PUT', body: JSON.stringify(vehiclePayload) })
+        notice.value = 'Fiche du véhicule mise à jour.'
+      } else {
+        await api('vehicles', { method: 'POST', body: JSON.stringify(vehiclePayload) })
+        notice.value = 'Véhicule ajouté.'
+      }
     } else if (modal.value === 'service') {
       await api('services', { method: 'POST', body: JSON.stringify({
         vehicleId: Number(f.vehicleId), serviceDate: f.date, serviceType: f.serviceType, title: f.title,
@@ -371,7 +399,7 @@ onMounted(async () => { await refresh(); await loadBudget() })
       <section v-else-if="page === 'vehicles'" class="page-content">
         <div class="page-heading"><div><span class="eyebrow">VOTRE PARC AUTOMOBILE</span><h1>Mes véhicules</h1><p>Chaque véhicule dispose de son historique, ses entretiens et ses coûts.</p></div><button class="primary-button" @click="openModal('vehicle')">＋ Nouveau véhicule</button></div>
         <div class="list-toolbar"><input v-model="search" placeholder="Rechercher un véhicule…"><span>{{ visibleVehicles.length }} véhicule(s)</span></div>
-        <div class="vehicle-cards"><article v-for="v in visibleVehicles" :key="v.id" class="vehicle-card"><div class="vehicle-card-art"><img v-if="v.photo_url" :src="v.photo_url" :alt="[v.brand,v.model].filter(Boolean).join(' ') || v.name" loading="lazy"><span v-else>🚙</span><small>{{ v.brand || 'VÉHICULE' }}</small></div><div class="vehicle-card-content"><span class="live-pill"><i></i> ACTIF</span><h3>{{ v.name }}</h3><p>{{ [v.brand,v.model].filter(Boolean).join(' ') || 'Marque et modèle à compléter' }}</p><div class="vehicle-card-meta"><span><small>IMMATRICULATION</small><b>{{ v.registration || '—' }}</b></span><span><small>ANNÉE</small><b>{{ v.year || '—' }}</b></span><span><small>KILOMÉTRAGE</small><b>{{ v.current_odometer_km ? Number(v.current_odometer_km).toLocaleString('fr-FR') + ' km' : '—' }}</b></span></div><div class="vehicle-card-actions"><button class="subtle-button" @click="selectedVehicle = String(v.id); navTo('dashboard')">Ouvrir →</button><button class="subtle-button" @click="openPhotoSearch(v)">{{ v.photo_url ? 'Changer la photo' : 'Trouver une photo' }}</button></div><small v-if="v.photo_license" class="photo-credit">Image : {{ v.photo_author || 'Auteur non renseigné' }} · {{ v.photo_license }} <a v-if="v.photo_page_url" :href="v.photo_page_url" target="_blank" rel="noopener noreferrer">Source</a></small><button v-if="v.photo_url" class="text-link photo-remove" @click="removeVehiclePhoto(v)">Retirer la photo</button></div></article></div>
+        <div class="vehicle-cards"><article v-for="v in visibleVehicles" :key="v.id" class="vehicle-card"><div class="vehicle-card-art"><img v-if="v.photo_url" :src="v.photo_url" :alt="[v.brand,v.model].filter(Boolean).join(' ') || v.name" loading="lazy"><span v-else>🚙</span><small>{{ v.brand || 'VÉHICULE' }}</small></div><div class="vehicle-card-content"><span class="live-pill"><i></i> ACTIF</span><h3>{{ v.name }}</h3><p>{{ [v.brand,v.model].filter(Boolean).join(' ') || 'Marque et modèle à compléter' }}</p><div class="vehicle-card-meta"><span><small>IMMATRICULATION</small><b>{{ v.registration || '—' }}</b></span><span><small>ANNÉE</small><b>{{ v.year || '—' }}</b></span><span><small>KILOMÉTRAGE</small><b>{{ v.current_odometer_km ? Number(v.current_odometer_km).toLocaleString('fr-FR') + ' km' : '—' }}</b></span></div><div class="vehicle-card-actions"><button class="subtle-button" @click="selectedVehicle = String(v.id); navTo('dashboard')">Ouvrir →</button><button class="subtle-button" @click="openModal('vehicle', v)">Modifier</button><button class="subtle-button" @click="openPhotoSearch(v)">{{ v.photo_url ? 'Changer la photo' : 'Trouver une photo' }}</button></div><small v-if="v.photo_license" class="photo-credit">Image : {{ v.photo_author || 'Auteur non renseigné' }} · {{ v.photo_license }} <a v-if="v.photo_page_url" :href="v.photo_page_url" target="_blank" rel="noopener noreferrer">Source</a></small><button v-if="v.photo_url" class="text-link photo-remove" @click="removeVehiclePhoto(v)">Retirer la photo</button></div></article></div>
         <div v-if="!vehicles.length && !loading" class="large-empty"><span>🚘</span><h2>Votre garage commence ici</h2><p>Ajoutez un véhicule pour enregistrer son entretien, ses pleins et toutes ses dépenses.</p><button class="primary-button" @click="openModal('vehicle')">Ajouter mon premier véhicule</button></div>
       </section>
 
@@ -424,7 +452,7 @@ onMounted(async () => { await refresh(); await loadBudget() })
 
     <div v-if="modal" class="modal-backdrop" @click.self="closeModal">
       <section class="record-modal" role="dialog" aria-modal="true">
-        <header><div><span class="eyebrow">NOUVEL ENREGISTREMENT</span><h2>{{ ({vehicle:'Ajouter un véhicule',service:'Nouvel entretien',fuel:'Nouveau plein',expense:'Nouvelle dépense',reminder:'Nouvelle échéance',photo:'Choisir une photo'})[modal] }}</h2></div><button class="close-modal" @click="closeModal">×</button></header>
+        <header><div><span class="eyebrow">NOUVEL ENREGISTREMENT</span><h2>{{ modal === 'vehicle' ? (form.id ? 'Modifier le véhicule' : 'Ajouter un véhicule') : ({service:'Nouvel entretien',fuel:'Nouveau plein',expense:'Nouvelle dépense',reminder:'Nouvelle échéance',photo:'Choisir une photo'})[modal] }}</h2></div><button class="close-modal" @click="closeModal">×</button></header>
         <form @submit.prevent="save">
           <template v-if="modal === 'vehicle'">
             <label>Nom du véhicule *<input v-model.trim="form.name" required maxlength="128" placeholder="Ex. voiture principale"></label>
