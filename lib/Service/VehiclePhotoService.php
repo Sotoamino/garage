@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace OCA\Garage\Service;
 
 use OCP\Http\Client\IClientService;
+use OCP\ILogger;
 use RuntimeException;
 
 final class VehiclePhotoService {
     private const API = 'https://commons.wikimedia.org/w/api.php';
 
-    public function __construct(private IClientService $clients) {
+    public function __construct(
+        private IClientService $clients,
+        private ILogger $logger,
+    ) {
     }
 
     /** @return list<array<string, string>> */
@@ -115,7 +119,11 @@ final class VehiclePhotoService {
                 ],
             ]);
         } catch (\Throwable $exception) {
-            throw new RuntimeException('Impossible de joindre Wikimedia Commons. Vérifiez la connectivité sortante de Nextcloud.');
+            $this->logger->error('Garage: Wikimedia Commons request failed: ' . $exception->getMessage(), [
+                'exception' => $exception,
+                'url' => $url,
+            ]);
+            throw new RuntimeException('Impossible de joindre Wikimedia Commons. Vérifiez les journaux Nextcloud pour le détail de l’erreur.', 0, $exception);
         }
         if ($response->getStatusCode() !== 200) {
             throw new RuntimeException('Wikimedia Commons a répondu avec le code HTTP ' . $response->getStatusCode() . '.');
