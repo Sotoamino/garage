@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.0 - 2026-12-02
+
+### Added
+- Vehicle search by name, registration or year.
+- Inline vehicle editing through the existing OCS update endpoint.
+- Manual list refresh and clearer loading, empty, success and error states.
+- Responsive vehicle cards and improved mobile layout.
+- Reduced-motion support and keyboard focus indicators.
+
+### Fixed
+- Frontend API handling now tolerates successful OCS write responses with an empty body.
+- The vehicle list rejects malformed non-array responses instead of silently displaying an empty garage.
+- Editing and archiving now provide explicit progress and completion feedback.
+- App version bump refreshes Nextcloud's static asset version after the frontend update.
+
 ## 0.3.0 - 2026-12-02
 
 ### Added
