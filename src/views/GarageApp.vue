@@ -123,7 +123,7 @@ async function disconnectBudget() {
 }
 function openModal(type, row = null) {
   modal.value = type
-  form.value = row ? { ...row } : {
+  const defaults = {
     vehicleId: currentVehicle.value?.id || vehicles.value[0]?.id || '',
     brand: '', model: '', fuelType: 'Essence', engine: '', vin: '', firstRegistration: '', purchaseDate: '', purchasePrice: '', currentOdometerKm: '', vehicleNotes: '',
     date: new Date().toISOString().slice(0,10),
@@ -133,6 +133,7 @@ function openModal(type, row = null) {
     category: 'Autre', amount: '', notes: '', reminderType: 'Entretien', dueDate: '', dueOdometerKm: '',
     syncBudget: Boolean(budgetStatus.value.connected), budgetAccountId: budgetAccountId.value, budgetCategoryId: budgetCategoryId.value,
   }
+  form.value = row ? { ...defaults, ...row } : defaults
   if (type === 'fuel' && row) {
     form.value = {
       ...form.value,
