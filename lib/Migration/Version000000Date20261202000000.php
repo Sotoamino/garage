@@ -7,9 +7,14 @@ namespace OCA\Garage\Migration;
 use Closure;
 use OCP\DB\ISchemaWrapper;
 use OCP\DB\Types;
+use OCP\Migration\Attributes\CreateTable;
 use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
 
+#[CreateTable(
+    table: 'garage_vehicles',
+    description: 'Stores vehicles owned by individual Nextcloud users.',
+)]
 final class Version000000Date20261202000000 extends SimpleMigrationStep {
     public function changeSchema(IOutput $output, Closure $schemaClosure, array $options): ?ISchemaWrapper {
         $schema = $schemaClosure();
@@ -23,6 +28,7 @@ final class Version000000Date20261202000000 extends SimpleMigrationStep {
             'autoincrement' => true,
             'notnull' => true,
             'unsigned' => true,
+            'length' => 20,
         ]);
         $table->addColumn('uid', Types::STRING, [
             'notnull' => true,
