@@ -1,0 +1,15 @@
+.garage{max-width:1100px;margin:0 auto;padding:24px;color:var(--color-main-text)}
+.garage__header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:28px}
+.garage__header h1{margin:0 0 6px;font-size:28px}.garage__header p,.garage__vehicle p,.garage__empty p{margin:0;color:var(--color-text-maxcontrast)}
+.garage__count{padding:6px 10px;border:1px solid var(--color-border);border-radius:20px;white-space:nowrap}
+.garage__form,.garage__vehicle,.garage__empty{padding:20px;border:1px solid var(--color-border);border-radius:var(--border-radius-large);background:var(--color-main-background)}
+.garage__form{margin-bottom:24px}.garage__form h2,.garage__vehicle h2,.garage__empty h2{margin:0 0 14px;font-size:18px}
+.garage__fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;align-items:end;gap:12px}
+.garage__fields label{display:flex;flex-direction:column;gap:6px;font-weight:600}.garage__fields input{width:100%;min-width:0;box-sizing:border-box}
+.garage__fields button,.garage__delete{min-height:38px;padding:7px 14px;border:0;border-radius:var(--border-radius);background:var(--color-primary-element);color:var(--color-primary-element-text);cursor:pointer}
+.garage__fields button:disabled{opacity:.6;cursor:not-allowed}.garage__grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
+.garage__vehicle{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.garage__vehicle h2{margin-bottom:8px}.garage__vehicle small{display:block;margin-top:8px;color:var(--color-text-maxcontrast)}
+.garage__delete{background:var(--color-background-dark);color:var(--color-main-text);white-space:nowrap}.garage__empty{text-align:center;padding:36px}.garage__empty h2{margin-bottom:8px}
+.garage__error{padding:12px 16px;border:1px solid var(--color-error);border-radius:var(--border-radius);color:var(--color-error)}.garage__muted{color:var(--color-text-maxcontrast)}
+@media(max-width:850px){.garage__fields{grid-template-columns:1fr 1fr}.garage__fields button{grid-column:1/-1}}
+@media(max-width:560px){.garage{padding:16px}.garage__header{flex-direction:column}.garage__fields{grid-template-columns:1fr}}
