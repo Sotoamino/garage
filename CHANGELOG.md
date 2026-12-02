@@ -1,51 +1,34 @@
 # Changelog
 
+## 0.6.0 - 2026-12-02
+
+### Added
+- Full-width dark Garage workspace with persistent left navigation and responsive layout.
+- Vehicle profiles with brand, model, engine, fuel type, VIN, registration, purchase details, current odometer and notes.
+- Maintenance records with service type, provider, odometer, labor/parts costs and next due date or mileage.
+- Fuel log with liters, unit price, total, full-tank flag, station and odometer.
+- Expense ledger and vehicle reminders.
+- Dashboard indicators, recent service history and cost breakdown based on stored records.
+- Budget for Nextcloud REST API connection using a dedicated Nextcloud app password encrypted with Nextcloud's server crypto.
+- Optional creation of a Budget expense when a fuel fill-up is recorded, with the Budget transaction ID linked back to Garage.
+
+### Notes
+- Budget retains bank synchronization. Garage does not connect to banks or store banking credentials.
+- Budget integration and all database migrations require runtime validation on a backed-up test instance before production use.
+- Document file picker/attachments, edit flows for service/fuel/expense records, odometer log history and import/matching of existing Budget fuel transactions remain to be completed.
+
 ## 0.5.0 - 2026-12-02
 
 ### Added
-- Dashboard overview with live fleet indicators based on saved vehicle data.
-- Fleet cards with vehicle identification, model year and creation date.
-- Vehicle search and sorting by date, name or model year.
-- Add/edit dialog instead of expanding forms inside vehicle cards.
-- Responsive two-column dashboard with a compact mobile layout.
-- Explicit scroll container for the Nextcloud app content.
-- Nextcloud navigation metadata using the supported `navigations/navigation` structure.
-- App icon in the expected `img/app.svg` directory.
-
-### Fixed
-- Garage now registers its launcher entry using the Nextcloud 35 metadata schema.
-- The dashboard no longer relies on a tall inline edit card that can extend below the viewport.
-- Scroll is explicitly enabled on the Garage app content area.
+- Dashboard overview, vehicle search and responsive fleet cards.
+- Nextcloud navigation metadata and app icon.
 
 ## 0.4.0 - 2026-12-02
 
 ### Added
-- Vehicle search by name, registration or year.
-- Inline vehicle editing through the existing OCS update endpoint.
-- Manual list refresh and clearer loading, empty, success and error states.
-- Responsive vehicle cards and improved mobile layout.
-- Reduced-motion support and keyboard focus indicators.
-
-### Fixed
-- Frontend API handling now tolerates successful OCS write responses with an empty body.
-- The vehicle list rejects malformed non-array responses instead of silently displaying an empty garage.
-- Editing and archiving now provide explicit progress and completion feedback.
-- App version bump refreshes Nextcloud's static asset version after the frontend update.
+- Vehicle search, inline editing, responsive layout and improved OCS response handling.
 
 ## 0.3.0 - 2026-12-02
 
 ### Added
-- Nextcloud app metadata and navigation entry.
-- OCS API v1 for listing, creating, reading, updating and archiving vehicles.
-- Per-user vehicle isolation and soft deletion.
-- Initial garage_vehicles schema migration.
-- Vue 3 interface with a Vite build that emits the Nextcloud JavaScript asset.
-
-### Changed
-- Corrected Composer PSR-4 autoload mapping.
-- Switched JSON API endpoints to OCS, as recommended by Nextcloud for app APIs.
-- Added server-side validation and consistent API error responses.
-
-### Notes
-- This is a development baseline, not a production-certified release.
-- The migration and HTTP flows still require validation on a disposable Nextcloud 35 instance.
+- Initial Nextcloud app, OCS vehicle CRUD, per-user isolation, soft deletion and first vehicle schema migration.
