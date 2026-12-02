@@ -25,6 +25,9 @@ const budgetPassword = ref('')
 const budgetAccountId = ref('')
 const budgetCategoryId = ref('')
 const budgetLoading = ref(false)
+const photoVehicle = ref(null)
+const photoCandidates = ref([])
+const photoLoading = ref(false)
 
 const nav = [
   { id: 'dashboard', label: 'Tableau de bord', icon: '▦' },
@@ -156,6 +159,39 @@ async function disconnectBudget() {
   budgetAccounts.value = []
   budgetCategories.value = []
   notice.value = 'Budget a été déconnecté.'
+}
+async function openPhotoSearch(vehicle) {
+  photoVehicle.value = vehicle
+  photoCandidates.value = []
+  modal.value = 'photo'
+  error.value = ''
+  photoLoading.value = true
+  try {
+    const result = await api('vehicles/' + vehicle.id + '/photo/search')
+    photoCandidates.value = result.results || []
+    if (!photoCandidates.value.length) error.value = 'Aucune photo exploitable trouvée. Vérifiez la marque et le modèle du véhicule.'
+  } catch (e) { error.value = e.message }
+  finally { photoLoading.value = false }
+}
+async function chooseVehiclePhoto(candidate) {
+  if (!photoVehicle.value) return
+  saving.value = true
+  error.value = ''
+  try {
+    await api('vehicles/' + photoVehicle.value.id + '/photo', { method: 'POST', body: JSON.stringify({ title: candidate.title }) })
+    modal.value = ''
+    notice.value = 'Photo du véhicule mise à jour.'
+    await refresh()
+  } catch (e) { error.value = e.message }
+  finally { saving.value = false }
+}
+async function removeVehiclePhoto(vehicle) {
+  if (!window.confirm('Retirer la photo de ce véhicule ?')) return
+  try {
+    await api('vehicles/' + vehicle.id + '/photo', { method: 'DELETE' })
+    await refresh()
+    notice.value = 'Photo retirée.'
+  } catch (e) { error.value = e.message }
 }
 function openModal(type, row = null) {
   modal.value = type
@@ -335,7 +371,7 @@ onMounted(async () => { await refresh(); await loadBudget() })
       <section v-else-if="page === 'vehicles'" class="page-content">
         <div class="page-heading"><div><span class="eyebrow">VOTRE PARC AUTOMOBILE</span><h1>Mes véhicules</h1><p>Chaque véhicule dispose de son historique, ses entretiens et ses coûts.</p></div><button class="primary-button" @click="openModal('vehicle')">＋ Nouveau véhicule</button></div>
         <div class="list-toolbar"><input v-model="search" placeholder="Rechercher un véhicule…"><span>{{ visibleVehicles.length }} véhicule(s)</span></div>
-        <div class="vehicle-cards"><article v-for="v in visibleVehicles" :key="v.id" class="vehicle-card"><div class="vehicle-card-art"><span>🚙</span><small>{{ v.brand || 'VÉHICULE' }}</small></div><div class="vehicle-card-content"><span class="live-pill"><i></i> ACTIF</span><h3>{{ v.name }}</h3><p>{{ [v.brand,v.model].filter(Boolean).join(' ') || 'Marque et modèle à compléter' }}</p><div class="vehicle-card-meta"><span><small>IMMATRICULATION</small><b>{{ v.registration || '—' }}</b></span><span><small>ANNÉE</small><b>{{ v.year || '—' }}</b></span><span><small>KILOMÉTRAGE</small><b>{{ v.current_odometer_km ? Number(v.current_odometer_km).toLocaleString('fr-FR') + ' km' : '—' }}</b></span></div><button class="subtle-button" @click="selectedVehicle = String(v.id); navTo('dashboard')">Ouvrir le tableau de bord →</button></div></article></div>
+        <div class="vehicle-cards"><article v-for="v in visibleVehicles" :key="v.id" class="vehicle-card"><div class="vehicle-card-art"><img v-if="v.photo_url" :src="v.photo_url" :alt="[v.brand,v.model].filter(Boolean).join(' ') || v.name" loading="lazy"><span v-else>🚙</span><small>{{ v.brand || 'VÉHICULE' }}</small></div><div class="vehicle-card-content"><span class="live-pill"><i></i> ACTIF</span><h3>{{ v.name }}</h3><p>{{ [v.brand,v.model].filter(Boolean).join(' ') || 'Marque et modèle à compléter' }}</p><div class="vehicle-card-meta"><span><small>IMMATRICULATION</small><b>{{ v.registration || '—' }}</b></span><span><small>ANNÉE</small><b>{{ v.year || '—' }}</b></span><span><small>KILOMÉTRAGE</small><b>{{ v.current_odometer_km ? Number(v.current_odometer_km).toLocaleString('fr-FR') + ' km' : '—' }}</b></span></div><div class="vehicle-card-actions"><button class="subtle-button" @click="selectedVehicle = String(v.id); navTo('dashboard')">Ouvrir →</button><button class="subtle-button" @click="openPhotoSearch(v)">{{ v.photo_url ? 'Changer la photo' : 'Trouver une photo' }}</button></div><small v-if="v.photo_license" class="photo-credit">Image : {{ v.photo_author || 'Auteur non renseigné' }} · {{ v.photo_license }} <a v-if="v.photo_page_url" :href="v.photo_page_url" target="_blank" rel="noopener noreferrer">Source</a></small><button v-if="v.photo_url" class="text-link photo-remove" @click="removeVehiclePhoto(v)">Retirer la photo</button></div></article></div>
         <div v-if="!vehicles.length && !loading" class="large-empty"><span>🚘</span><h2>Votre garage commence ici</h2><p>Ajoutez un véhicule pour enregistrer son entretien, ses pleins et toutes ses dépenses.</p><button class="primary-button" @click="openModal('vehicle')">Ajouter mon premier véhicule</button></div>
       </section>
 
@@ -388,7 +424,7 @@ onMounted(async () => { await refresh(); await loadBudget() })
 
     <div v-if="modal" class="modal-backdrop" @click.self="closeModal">
       <section class="record-modal" role="dialog" aria-modal="true">
-        <header><div><span class="eyebrow">NOUVEL ENREGISTREMENT</span><h2>{{ ({vehicle:'Ajouter un véhicule',service:'Nouvel entretien',fuel:'Nouveau plein',expense:'Nouvelle dépense',reminder:'Nouvelle échéance'})[modal] }}</h2></div><button class="close-modal" @click="closeModal">×</button></header>
+        <header><div><span class="eyebrow">NOUVEL ENREGISTREMENT</span><h2>{{ ({vehicle:'Ajouter un véhicule',service:'Nouvel entretien',fuel:'Nouveau plein',expense:'Nouvelle dépense',reminder:'Nouvelle échéance',photo:'Choisir une photo'})[modal] }}</h2></div><button class="close-modal" @click="closeModal">×</button></header>
         <form @submit.prevent="save">
           <template v-if="modal === 'vehicle'">
             <label>Nom du véhicule *<input v-model.trim="form.name" required maxlength="128" placeholder="Ex. voiture principale"></label>
@@ -399,6 +435,18 @@ onMounted(async () => { await refresh(); await loadBudget() })
             <div class="form-grid"><label>Prix d'achat (€)<input v-model="form.purchasePrice" type="number" min="0" step="0.01"></label><label>Kilométrage actuel<input v-model="form.currentOdometerKm" type="number" min="0"></label></div>
             <label>Numéro VIN<input v-model.trim="form.vin" maxlength="32"></label>
             <label>Notes<textarea v-model="form.vehicleNotes" rows="2"></textarea></label>
+          </template>
+          <template v-else-if="modal === 'photo'">
+            <p class="photo-search-intro">Photos trouvées automatiquement sur Wikimedia Commons pour <b>{{ photoVehicle?.brand }} {{ photoVehicle?.model }}</b>. Sélectionnez une image pour l'ajouter à la fiche du véhicule.</p>
+            <div v-if="photoLoading" class="panel-empty">Recherche d'images en cours…</div>
+            <div v-else-if="photoCandidates.length" class="photo-candidate-grid">
+              <article v-for="candidate in photoCandidates" :key="candidate.title" class="photo-candidate">
+                <img :src="candidate.thumbnailUrl" :alt="candidate.description || candidate.title" loading="lazy">
+                <div><b>{{ candidate.title.replace('File:', '') }}</b><small>{{ candidate.author || 'Auteur non renseigné' }}</small><small>{{ candidate.license }}</small><a :href="candidate.pageUrl" target="_blank" rel="noopener noreferrer">Voir la source</a></div>
+                <button type="button" class="primary-button" :disabled="saving" @click="chooseVehiclePhoto(candidate)">{{ saving ? 'Ajout…' : 'Utiliser cette photo' }}</button>
+              </article>
+            </div>
+            <p class="photo-license-note">Les images restent hébergées sur Wikimedia Commons. L'auteur, la licence et la page source sont conservés dans Garage et affichés sur la fiche du véhicule.</p>
           </template>
           <template v-else>
             <label>Véhicule<select v-model="form.vehicleId" required><option v-for="v in vehicles" :key="v.id" :value="v.id">{{ v.name }}</option></select></label>
@@ -432,7 +480,7 @@ onMounted(async () => { await refresh(); await loadBudget() })
             </template>
           </template>
           <p v-if="error" class="form-error">{{ error }}</p>
-          <footer><button type="button" class="secondary-button" @click="closeModal">Annuler</button><button type="submit" class="primary-button" :disabled="saving">{{ saving ? 'Enregistrement…' : 'Enregistrer' }}</button></footer>
+          <footer><button type="button" class="secondary-button" @click="closeModal">{{ modal === 'photo' ? 'Fermer' : 'Annuler' }}</button><button v-if="modal !== 'photo'" type="submit" class="primary-button" :disabled="saving">{{ saving ? 'Enregistrement…' : 'Enregistrer' }}</button></footer>
         </form>
       </section>
     </div>

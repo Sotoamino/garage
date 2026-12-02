@@ -127,3 +127,22 @@
 .stats-kpis div:last-child { border-bottom:0; }
 .stats-kpis b { color:#e7effc; font-size:15px; }
 @media (max-width:480px) { .metric-grid.compact { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+
+.vehicle-card-art { position:relative; display:grid; place-items:center; min-height:175px; overflow:hidden; background:radial-gradient(ellipse at 50% 80%,#203d66 0,#101d32 62%,#0d1627 100%); }
+.vehicle-card-art img { width:100%; height:100%; min-height:175px; max-height:220px; object-fit:cover; }
+.vehicle-card-art span { font-size:62px; filter:drop-shadow(0 10px 12px #0008); }
+.vehicle-card-art small { position:absolute; left:14px; top:13px; padding:5px 8px; border:1px solid #ffffff22; border-radius:5px; background:#07101dcc; color:#b8cce8; font-size:8px; font-weight:800; letter-spacing:.12em; }
+.vehicle-card-actions { display:flex; flex-wrap:wrap; gap:7px; margin-top:12px; }
+.photo-credit { display:block; margin-top:10px; color:#778ba8; font-size:9px; line-height:1.5; }
+.photo-credit a,.photo-candidate a { color:#80b5ff; text-decoration:none; }
+.photo-remove { margin-top:6px; font-size:9px; }
+.photo-search-intro,.photo-license-note { color:#91a4c0; font-size:11px; line-height:1.6; }
+.photo-candidate-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; max-height:55vh; overflow:auto; padding:2px; }
+.photo-candidate { display:flex; flex-direction:column; gap:8px; min-width:0; padding:10px; border:1px solid var(--g-line); border-radius:10px; background:#0b1527; }
+.photo-candidate img { width:100%; height:130px; object-fit:cover; border-radius:6px; background:#101c30; }
+.photo-candidate div { display:grid; gap:4px; min-width:0; }
+.photo-candidate b { overflow-wrap:anywhere; color:#dce8fa; font-size:10px; }
+.photo-candidate small { color:#879ab7; font-size:9px; }
+.photo-candidate a { font-size:9px; }
+.photo-candidate .primary-button { width:100%; margin-top:auto; }
+@media (max-width:620px) { .photo-candidate-grid { grid-template-columns:1fr; }.photo-candidate img { height:180px; } }
