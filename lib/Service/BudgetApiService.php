@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace OCA\\Garage\\Service;
+namespace OCA\Garage\Service;
 
-use OCP\\Http\\Client\\IClientService;
-use OCP\\IConfig;
-use OCP\\IURLGenerator;
-use OCP\\Security\\ICrypto;
+use OCP\Http\Client\IClientService;
+use OCP\IConfig;
+use OCP\IURLGenerator;
+use OCP\Security\ICrypto;
 use RuntimeException;
 
 final class BudgetApiService {

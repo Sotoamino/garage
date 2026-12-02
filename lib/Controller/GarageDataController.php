@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-namespace OCA\\Garage\\Controller;
+namespace OCA\Garage\Controller;
 
 use InvalidArgumentException;
-use OCP\\AppFramework\\Http;
-use OCP\\AppFramework\\Http\\Attribute\\NoAdminRequired;
-use OCP\\AppFramework\\Http\\DataResponse;
-use OCP\\AppFramework\\OCSController;
-use OCP\\DB\\QueryBuilder\\IQueryBuilder;
-use OCP\\IDBConnection;
-use OCP\\IRequest;
-use OCP\\IUserSession;
+use OCP\AppFramework\Http;
+use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\DataResponse;
+use OCP\AppFramework\OCSController;
+use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\IDBConnection;
+use OCP\IRequest;
+use OCP\IUserSession;
 
 final class GarageDataController extends OCSController {
     public function __construct(

@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace OCA\\Garage\\Controller;
+namespace OCA\Garage\Controller;
 
-use OCA\\Garage\\Service\\BudgetApiService;
-use OCP\\AppFramework\\Http;
-use OCP\\AppFramework\\Http\\Attribute\\NoAdminRequired;
-use OCP\\AppFramework\\Http\\DataResponse;
-use OCP\\AppFramework\\OCSController;
-use OCP\\IRequest;
-use OCP\\IUserSession;
+use OCA\Garage\Service\BudgetApiService;
+use OCP\AppFramework\Http;
+use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\DataResponse;
+use OCP\AppFramework\OCSController;
+use OCP\IRequest;
+use OCP\IUserSession;
 use RuntimeException;
 
 final class BudgetController extends OCSController {
@@ -35,7 +35,7 @@ final class BudgetController extends OCSController {
         if ($uid === null) return $this->unauthorized();
         try {
             return new DataResponse($this->budget->connect($uid, $appPassword));
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             return new DataResponse(['message' => $exception->getMessage()], Http::STATUS_BAD_REQUEST);
         }
     }
@@ -69,7 +69,7 @@ final class BudgetController extends OCSController {
     public function createTransaction(int $accountId, ?int $categoryId, string $date, string $amount, string $description, ?string $vendor = null, ?string $notes = null, ?string $idempotencyKey = null): DataResponse {
         $uid = $this->uid();
         if ($uid === null) return $this->unauthorized();
-        if (!preg_match('/^\\d+(\\.\\d{1,2})?$/', $amount) || (float)$amount <= 0) {
+        if (!preg_match('/^\d+(\.\d{1,2})?$/', $amount) || (float)$amount <= 0) {
             return new DataResponse(['message' => 'Montant Budget invalide.'], Http::STATUS_BAD_REQUEST);
         }
         $body = [
