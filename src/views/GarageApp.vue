@@ -19,6 +19,8 @@ const search = ref('')
 const budgetStatus = ref({ connected: false })
 const budgetAccounts = ref([])
 const budgetCategories = ref([])
+const budgetTransactions = ref([])
+const budgetTransactionsLoading = ref(false)
 const budgetPassword = ref('')
 const budgetAccountId = ref('')
 const budgetCategoryId = ref('')
@@ -41,10 +43,12 @@ const filtered = list => list.filter(x => selectedVehicle.value === 'all' || Str
 const visibleVehicles = computed(() => vehicles.value.filter(v => [v.name,v.brand,v.model,v.registration].some(x => String(x || '').toLowerCase().includes(search.value.toLowerCase()))))
 const yearFuel = computed(() => dashboard.value.stats?.annualFuelCents || 0)
 const yearCosts = computed(() => (dashboard.value.stats?.annualExpensesCents || 0) + yearFuel.value)
+const linkedBudgetIds = computed(() => new Set(fuelEntries.value.map(x => Number(x.budget_transaction_id)).filter(Boolean)))
+const unlinkedBudgetTransactions = computed(() => budgetTransactions.value.filter(t => !linkedBudgetIds.value.has(Number(t.id))))
 const vehicleName = id => vehicles.value.find(v => String(v.id) === String(id))?.name || 'Véhicule'
 
 function apiUrl(path) {
-  return OC.generateUrl('/ocs/v2.php/apps/garage/api/v1/' + path + '?format=json')
+  return OC.generateUrl('/ocs/v2.php/apps/garage/api/v1/' + path + (path.includes('?') ? '&' : '?') + 'format=json')
 }
 async function api(path, options = {}) {
   const response = await fetch(apiUrl(path), {
@@ -89,6 +93,15 @@ async function loadBudget() {
     }
   } catch (e) { budgetStatus.value = { connected: false, error: e.message } }
 }
+async function loadBudgetTransactions() {
+  if (!budgetStatus.value.connected) return
+  budgetTransactionsLoading.value = true
+  try {
+    const result = await api('budget/transactions?limit=100')
+    budgetTransactions.value = result.transactions || []
+  } catch (e) { error.value = 'Impossible de lire les transactions Budget : ' + e.message }
+  finally { budgetTransactionsLoading.value = false }
+}
 async function connectBudget() {
   budgetLoading.value = true
   error.value = ''
@@ -120,6 +133,16 @@ function openModal(type, row = null) {
     category: 'Autre', amount: '', notes: '', reminderType: 'Entretien', dueDate: '', dueOdometerKm: '',
     syncBudget: Boolean(budgetStatus.value.connected), budgetAccountId: budgetAccountId.value, budgetCategoryId: budgetCategoryId.value,
   }
+  if (type === 'fuel' && row) {
+    form.value = {
+      ...form.value,
+      date: row.date || new Date().toISOString().slice(0,10),
+      total: row.amount || '',
+      station: row.vendor || row.description || '',
+      budgetTransactionId: Number(row.id),
+      syncBudget: false,
+    }
+  }
   error.value = ''
 }
 function closeModal() { if (!saving.value) modal.value = '' }
@@ -129,6 +152,7 @@ async function save() {
   error.value = ''
   try {
     const f = form.value
+    notice.value = ''
     if (modal.value === 'vehicle') {
       await api('vehicles', { method: 'POST', body: JSON.stringify({
         name: f.name, registration: f.registration || null, year: f.year ? Number(f.year) : null,
@@ -152,7 +176,10 @@ async function save() {
         vehicleId: Number(f.vehicleId), fillDate: f.date, odometerKm: Number(f.odometerKm),
         litersMilli, unitPriceCents, totalCents, fullTank: Boolean(f.fullTank), station: f.station || null, notes: f.notes || null,
       }) })
-      if (f.syncBudget && budgetStatus.value.connected) {
+      if (f.budgetTransactionId) {
+        await api('fuel/' + savedFuel.id + '/budget', { method: 'POST', body: JSON.stringify({ budgetTransactionId: Number(f.budgetTransactionId) }) })
+        notice.value = 'Plein rapproché avec la transaction Budget existante.'
+      } else if (f.syncBudget && budgetStatus.value.connected) {
         try {
           const vehicle = vehicles.value.find(v => String(v.id) === String(f.vehicleId))
           const budgetTransaction = await api('budget/transactions', { method: 'POST', body: JSON.stringify({
@@ -176,7 +203,7 @@ async function save() {
       }) })
     }
     modal.value = ''
-    notice.value = 'Enregistrement effectué.'
+    if (!notice.value) notice.value = 'Enregistrement effectué.'
     await refresh()
   } catch (e) { error.value = e.message || 'Enregistrement impossible.' }
   finally { saving.value = false }
@@ -186,7 +213,7 @@ async function remove(type, id) {
   try { await api(type + '/' + id, { method: 'DELETE' }); await refresh(); notice.value = 'Élément supprimé.' }
   catch (e) { error.value = e.message }
 }
-function navTo(id) { page.value = id; error.value = ''; notice.value = '' }
+function navTo(id) { page.value = id; error.value = ''; notice.value = ''; if (id === 'fuel' && budgetStatus.value.connected) loadBudgetTransactions() }
 onMounted(async () => { await refresh(); await loadBudget() })
 </script>
 
@@ -284,7 +311,8 @@ onMounted(async () => { await refresh(); await loadBudget() })
       <section v-else-if="page === 'fuel'" class="page-content">
         <div class="page-heading"><div><span class="eyebrow">SUIVI DE CONSOMMATION</span><h1>Carburant</h1><p>Historique des pleins, prix au litre et consommation moyenne.</p></div><button class="primary-button" @click="openModal('fuel')">＋ Enregistrer un plein</button></div>
         <div class="metric-grid compact"><article class="metric-card"><span class="metric-icon violet">⛽</span><div><small>VOLUME ENREGISTRÉ</small><strong>{{ (filtered(fuelEntries).reduce((a,x)=>a+Number(x.liters_milli||0),0)/1000).toLocaleString('fr-FR',{maximumFractionDigits:1}) }} L</strong><em>tous les pleins</em></div></article><article class="metric-card"><span class="metric-icon green">€</span><div><small>DÉPENSE CARBURANT</small><strong>{{ money(filtered(fuelEntries).reduce((a,x)=>a+Number(x.total_cents||0),0)) }}</strong><em>historique enregistré</em></div></article><article class="metric-card"><span class="metric-icon blue">◷</span><div><small>NOMBRE DE PLEINS</small><strong>{{ filtered(fuelEntries).length }}</strong><em>enregistrés</em></div></article></div>
-        <section class="panel"><div class="panel-title"><div><span class="eyebrow">CARNET DE CARBURANT</span><h2>Historique des pleins</h2></div><span class="budget-badge">Budget compatible</span></div><div v-if="filtered(fuelEntries).length" class="data-table-wrap"><table class="data-table"><thead><tr><th>DATE</th><th>VÉHICULE</th><th>KILOMÉTRAGE</th><th>VOLUME</th><th>PRIX / L</th><th>STATION</th><th>TOTAL</th></tr></thead><tbody><tr v-for="f in filtered(fuelEntries)" :key="f.id"><td>{{ dateLabel(f.fill_date) }}</td><td>{{ vehicleName(f.vehicle_id) }}</td><td>{{ Number(f.odometer_km).toLocaleString('fr-FR') }} km</td><td>{{ (Number(f.liters_milli)/1000).toFixed(2).replace('.',',') }} L</td><td>{{ money(f.unit_price_cents) }}</td><td>{{ f.station || '—' }}</td><td class="amount">{{ money(f.total_cents) }}</td></tr></tbody></table></div><div v-else class="panel-empty">Aucun plein enregistré. Ajoutez vos pleins pour calculer la consommation et le coût au kilomètre.<button class="subtle-button" @click="openModal('fuel')">＋ Enregistrer un plein</button></div></section>
+        <section class="panel"><div class="panel-title"><div><span class="eyebrow">CARNET DE CARBURANT</span><h2>Historique des pleins</h2></div><button v-if="budgetStatus.connected" class="text-link" @click="loadBudgetTransactions">Récupérer les dépenses Budget ↻</button><span v-else class="budget-badge">Budget compatible</span></div><div v-if="filtered(fuelEntries).length" class="data-table-wrap"><table class="data-table"><thead><tr><th>DATE</th><th>VÉHICULE</th><th>KILOMÉTRAGE</th><th>VOLUME</th><th>PRIX / L</th><th>STATION</th><th>TOTAL</th></tr></thead><tbody><tr v-for="f in filtered(fuelEntries)" :key="f.id"><td>{{ dateLabel(f.fill_date) }}</td><td>{{ vehicleName(f.vehicle_id) }}</td><td>{{ Number(f.odometer_km).toLocaleString('fr-FR') }} km</td><td>{{ (Number(f.liters_milli)/1000).toFixed(2).replace('.',',') }} L</td><td>{{ money(f.unit_price_cents) }}</td><td>{{ f.station || '—' }}</td><td class="amount">{{ money(f.total_cents) }}</td></tr></tbody></table></div><div v-else class="panel-empty">Aucun plein enregistré. Ajoutez vos pleins pour calculer la consommation et le coût au kilomètre.<button class="subtle-button" @click="openModal('fuel')">＋ Enregistrer un plein</button></div></section>
+        <section v-if="budgetStatus.connected" class="panel budget-import-panel"><div class="panel-title"><div><span class="eyebrow">RAPPROCHEMENT BANCAIRE</span><h2>Transactions carburant dans Budget</h2></div><span class="budget-badge">{{ unlinkedBudgetTransactions.length }} à rapprocher</span></div><p class="import-help">Les paiements importés par Budget restent dans Budget. Associez-les ici à un plein pour compléter les litres et le kilométrage sans créer une seconde dépense.</p><div v-if="budgetTransactionsLoading" class="panel-empty">Lecture des transactions Budget…</div><div v-else-if="unlinkedBudgetTransactions.length" class="data-table-wrap"><table class="data-table"><thead><tr><th>DATE</th><th>LIBELLÉ</th><th>COMPTE</th><th>MONTANT</th><th></th></tr></thead><tbody><tr v-for="t in unlinkedBudgetTransactions" :key="t.id"><td>{{ dateLabel(t.date) }}</td><td><b>{{ t.description }}</b><small>{{ t.vendor || '' }}</small></td><td>{{ t.account_name || 'Budget' }}</td><td class="amount">{{ Number(t.amount).toLocaleString('fr-FR',{style:'currency',currency:t.account_currency || 'EUR'}) }}</td><td><button class="subtle-button" @click="openModal('fuel',t)">Compléter le plein →</button></td></tr></tbody></table></div><div v-else class="panel-empty">Aucune transaction à rapprocher. Cliquez sur « Récupérer les dépenses Budget » pour actualiser.</div></section>
         <section class="integration-callout"><span class="integration-logo">B</span><div><b>Synchronisation avec Budget</b><p>Récupérez les paiements carte déjà importés par Budget et associez-les à vos pleins pour éviter les doubles saisies.</p></div><button class="subtle-button" @click="navTo('settings')">Configurer →</button></section>
       </section>
 
@@ -339,6 +367,7 @@ onMounted(async () => { await refresh(); await loadBudget() })
             <template v-else-if="modal === 'fuel'">
               <div class="form-grid"><label>Volume (litres)<input v-model="form.liters" type="number" min="0.001" step="0.001" required></label><label>Prix au litre (€)<input v-model="form.unitPrice" type="number" min="0.001" step="0.001" required></label></div>
               <div class="form-grid"><label>Total payé (€)<input v-model="form.total" type="number" min="0.01" step="0.01" placeholder="Calculé automatiquement"></label><label>Station<input v-model="form.station" placeholder="Station-service"></label></div>
+              <div v-if="form.budgetTransactionId" class="budget-sync-box"><b>Transaction Budget existante</b><span>Le paiement de {{ form.total }} € sera associé à ce plein. Aucune nouvelle dépense ne sera créée.</span></div>
               <label class="check-label"><input v-model="form.fullTank" type="checkbox"> Plein complet</label>
               <div v-if="budgetStatus.connected" class="budget-sync-box"><label class="check-label"><input v-model="form.syncBudget" type="checkbox"> Créer aussi la dépense dans Budget</label><div v-if="form.syncBudget" class="form-grid"><label>Compte Budget<select v-model="form.budgetAccountId" required><option v-for="a in budgetAccounts.filter(x => !x.closed && !x.shared)" :key="a.id" :value="String(a.id)">{{ a.name }} · {{ a.currency }}</option></select></label><label>Catégorie<select v-model="form.budgetCategoryId"><option value="">Sans catégorie</option><option v-for="c in budgetCategories" :key="c.id" :value="String(c.id)">{{ c.name }}</option></select></label></div></div>
               <label>Notes<textarea v-model="form.notes" rows="2"></textarea></label>
