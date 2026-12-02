@@ -40,7 +40,7 @@ final class VehicleService {
             'updated_at' => $query->createNamedParameter(time()),
         ])->executeStatement();
 
-        $id = (int)$this->db->lastInsertId('*PREFIX*garage_vehicles');
+        $id = $query->getLastInsertId();
         return $this->findForUser($uid, $id);
     }
 
