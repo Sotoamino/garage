@@ -9,6 +9,9 @@ on:
       - "package.json"
       - "package-lock.json"
       - "vite.config.js"
+      - ".github/workflows/build-frontend.yml"
+      - "lib/**"
+      - "appinfo/**"
 
 permissions:
   contents: write
