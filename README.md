@@ -1,40 +1,73 @@
-# Garage
+# Garage — application Nextcloud
 
-Application personnelle de gestion automobile pour Nextcloud.
+Garage est une application personnelle de gestion de véhicules destinée à Nextcloud.
 
-## Objectif
+## Environnement cible initial
 
-Garage centralise les informations des véhicules, leur entretien, les dépenses, les documents et les échéances, directement dans Nextcloud.
+- Nextcloud Server 35.x (validation initiale visée : 35.0.2)
+- PHP 8.3 ou supérieur, selon les versions prises en charge par Nextcloud
+- MariaDB via l'abstraction DBAL de Nextcloud
+- Backend : PHP / OCP AppFramework
+- API : OCS v2
+- Frontend : Vue 3 + Vite
 
-## Environnement cible
+Le conteneur Nextcloud n'a pas besoin de Node.js ni de npm : le frontend est compilé depuis un poste de développement.
 
-- Nextcloud 35.0.2
-- PHP 8.5
-- MariaDB 11.8
-- Backend : PHP et API/DBAL Nextcloud
-- Frontend : Vue 3 et Vite (build hors du conteneur Nextcloud)
-- Documents : Nextcloud Files
+## État
 
-## État du projet
+La version 0.3.0 fournit le socle initial : page d'application, navigation, API OCS de véhicules, isolation par UID, migration de la table des véhicules et interface Vue minimale.
 
-Le dépôt démarre avec la phase de fiabilisation du socle technique. Aucune version n'est considérée comme prête pour une installation en production.
+Cette version n'est pas encore certifiée pour la production. La migration, l'autowiring, les requêtes DBAL et les échanges OCS doivent être testés sur une instance Nextcloud 35 jetable avant toute installation sur une instance contenant des données importantes.
 
-## Principes
+## Développement frontend
 
-- Données isolées par utilisateur Nextcloud.
-- Montants stockés en centimes.
-- Distances exprimées en kilomètres.
-- Suppressions logiques pour les données métier.
-- Documents conservés dans Nextcloud Files et référencés par leur file ID.
-- Migrations explicites et réversibles lorsque cela est possible.
-- Pas de modification manuelle des tables natives de Nextcloud.
+Depuis le dossier de l'application :
 
-## Développement
+    npm install
+    npm run build
 
-Le frontend sera compilé en dehors du conteneur Nextcloud. Node.js et npm ne sont donc pas requis dans le conteneur applicatif.
+Le build produit js/garage-main.js, fichier livré avec l'application. Les dépendances npm et les fichiers temporaires ne doivent pas être copiés dans custom_apps.
 
-Avant toute installation sur une instance réelle, effectuer une sauvegarde de la base de données et des fichiers.
+Pour le développement avec rechargement :
+
+    npm run dev
+
+Le serveur Vite est destiné au développement local uniquement ; la page Nextcloud utilise le bundle compilé.
+
+## Installation sur une instance de test
+
+1. Sauvegarder la base Nextcloud et les fichiers.
+2. Copier le dossier de l'application dans custom_apps/garage.
+3. Vérifier que le dossier appartient à www-data et que les permissions correspondent à celles des autres applications.
+4. Depuis la racine Nextcloud, exécuter :
+
+    sudo -u www-data php occ app:check-code garage
+    sudo -u www-data php occ app:enable garage
+    sudo -u www-data php occ migrations:status garage
+
+5. Ouvrir la page Garage dans Nextcloud et tester la création, la lecture et l'archivage d'un véhicule avec un compte non administrateur.
+
+Ne pas lancer ces commandes sur une instance de production avant validation sur une instance de test et sauvegarde vérifiée.
+
+## Structure
+
+- appinfo/ : métadonnées et routes
+- lib/AppInfo/ : entrée de l'application
+- lib/Controller/ : page et API OCS
+- lib/Db/ : accès DBAL
+- lib/Migration/ : schéma applicatif
+- lib/Service/ : logique métier
+- src/ : source Vue 3
+- js/ : bundle JavaScript livré
+- templates/ : template Nextcloud
+
+## Principes de données
+
+- Les données métier sont filtrées par UID Nextcloud.
+- Les suppressions de véhicules sont logiques (deleted_at).
+- Les montants seront stockés en centimes et les distances en kilomètres.
+- Les documents seront conservés dans Nextcloud Files et référencés par file_id.
 
 ## Licence
 
-À définir.
+AGPL-3.0-or-later.
