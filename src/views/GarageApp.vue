@@ -1,307 +1,301 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 
+const page = ref('dashboard')
 const vehicles = ref([])
+const dashboard = ref({ stats: {}, reminders: [], recentServices: [], recentFuel: [], recentExpenses: [] })
+const services = ref([])
+const fuelEntries = ref([])
+const expenses = ref([])
+const reminders = ref([])
 const loading = ref(true)
 const saving = ref(false)
-const archivingId = ref(null)
 const error = ref('')
 const notice = ref('')
+const selectedVehicle = ref('all')
+const modal = ref('')
+const form = ref({})
 const search = ref('')
-const sortBy = ref('recent')
-const dialogOpen = ref(false)
-const editingVehicle = ref(null)
-const form = ref({ name: '', registration: '', year: '' })
+const budgetConnected = ref(false)
 
-const endpoint = () => OC.generateUrl('/ocs/v2.php/apps/garage/api/v1/vehicles?format=json')
-const vehicleCount = computed(() => vehicles.value.length)
-const registrationCount = computed(() => vehicles.value.filter(v => String(v.registration ?? '').trim()).length)
-const yearValues = computed(() => vehicles.value.map(v => Number(v.year)).filter(y => Number.isInteger(y) && y > 0))
-const newestYear = computed(() => yearValues.value.length ? Math.max(...yearValues.value) : null)
-const oldestYear = computed(() => yearValues.value.length ? Math.min(...yearValues.value) : null)
-const registrationRate = computed(() => vehicleCount.value ? Math.round(registrationCount.value / vehicleCount.value * 100) : 0)
+const nav = [
+  { id: 'dashboard', label: 'Tableau de bord', icon: '▦' },
+  { id: 'vehicles', label: 'Mes véhicules', icon: '🚘' },
+  { id: 'maintenance', label: 'Entretiens', icon: '🔧' },
+  { id: 'fuel', label: 'Carburant', icon: '⛽' },
+  { id: 'expenses', label: 'Dépenses', icon: '€' },
+  { id: 'reminders', label: 'Échéances', icon: '◷' },
+  { id: 'documents', label: 'Documents', icon: '▤' },
+  { id: 'settings', label: 'Intégrations', icon: '⚙' },
+]
+const currentVehicle = computed(() => vehicles.value.find(v => String(v.id) === String(selectedVehicle.value)) || null)
+const money = cents => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format((Number(cents) || 0) / 100)
+const dateLabel = value => value ? new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium' }).format(new Date(value + 'T12:00:00')) : '—'
+const filtered = list => list.filter(x => selectedVehicle.value === 'all' || String(x.vehicle_id) === String(selectedVehicle.value))
+const visibleVehicles = computed(() => vehicles.value.filter(v => [v.name,v.brand,v.model,v.registration].some(x => String(x || '').toLowerCase().includes(search.value.toLowerCase()))))
+const yearFuel = computed(() => dashboard.value.stats?.annualFuelCents || 0)
+const yearCosts = computed(() => (dashboard.value.stats?.annualExpensesCents || 0) + yearFuel.value)
+const vehicleName = id => vehicles.value.find(v => String(v.id) === String(id))?.name || 'Véhicule'
 
-const filteredVehicles = computed(() => {
-  const term = search.value.trim().toLocaleLowerCase('fr')
-  const result = vehicles.value.filter(vehicle => [
-    vehicle.name, vehicle.registration, vehicle.year,
-  ].some(value => String(value ?? '').toLocaleLowerCase('fr').includes(term)))
-  return result.sort((a, b) => {
-    if (sortBy.value === 'name') return String(a.name).localeCompare(String(b.name), 'fr')
-    if (sortBy.value === 'year') return Number(b.year || 0) - Number(a.year || 0)
-    return Number(b.created_at || 0) - Number(a.created_at || 0) || Number(b.id) - Number(a.id)
-  })
-})
-
-function formatDate(timestamp) {
-  if (!timestamp) return 'Date inconnue'
-  return new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium' }).format(new Date(Number(timestamp) * 1000))
+function apiUrl(path) {
+  return OC.generateUrl('/ocs/v2.php/apps/garage/api/v1/' + path + '?format=json')
 }
-
-async function apiRequest(path = '', options = {}) {
-  const response = await fetch(endpoint() + path, {
+async function api(path, options = {}) {
+  const response = await fetch(apiUrl(path), {
     ...options,
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-      'OCS-APIRequest': 'true',
-      ...options.headers,
-    },
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'OCS-APIRequest': 'true', ...options.headers },
   })
   const raw = await response.text()
-  let payload = null
+  let json = null
   if (raw.trim()) {
-    try { payload = JSON.parse(raw) } catch {
-      throw new Error('Le serveur a renvoyé une réponse illisible.')
-    }
+    try { json = JSON.parse(raw) } catch { throw new Error('Réponse serveur illisible.') }
   }
-  const meta = payload?.ocs?.meta
-  const ocsStatus = Number(meta?.statuscode ?? 0)
-  if (!response.ok || ocsStatus >= 400 || meta?.status === 'failure') {
-    throw new Error(payload?.ocs?.data?.message || payload?.message || meta?.message || 'Erreur HTTP ' + response.status)
-  }
-  return payload?.ocs?.data ?? payload?.data ?? payload
+  if (!response.ok) throw new Error(json?.ocs?.data?.message || json?.message || 'Erreur HTTP ' + response.status)
+  if (json?.ocs?.meta?.status === 'failure') throw new Error(json.ocs.meta.message || 'Erreur API')
+  return json?.ocs?.data ?? json?.data ?? json
 }
-
-async function loadVehicles() {
+async function refresh() {
   loading.value = true
   error.value = ''
   try {
-    const data = await apiRequest()
-    if (!Array.isArray(data)) throw new Error('La réponse du serveur ne contient pas une liste de véhicules.')
-    vehicles.value = data
-  } catch (exception) {
-    error.value = exception.message || 'Impossible de charger le parc automobile.'
-  } finally {
-    loading.value = false
+    const [data, s, f, e, r] = await Promise.all([
+      api('dashboard'), api('services'), api('fuel'), api('expenses'), api('reminders'),
+    ])
+    dashboard.value = data
+    vehicles.value = data.vehicles || []
+    services.value = s || []
+    fuelEntries.value = f || []
+    expenses.value = e || []
+    reminders.value = r || []
+  } catch (e) {
+    error.value = e.message || 'Impossible de charger Garage.'
+  } finally { loading.value = false }
+}
+function openModal(type, row = null) {
+  modal.value = type
+  form.value = row ? { ...row } : {
+    vehicleId: currentVehicle.value?.id || vehicles.value[0]?.id || '',
+    date: new Date().toISOString().slice(0,10),
+    serviceType: 'Entretien courant', title: '', provider: '', description: '',
+    odometerKm: '', laborCents: 0, partsCents: 0, nextDueDate: '', nextDueKm: '',
+    liters: '', unitPrice: '', total: '', fullTank: true, station: '',
+    category: 'Autre', amount: '', notes: '', reminderType: 'Entretien', dueDate: '', dueOdometerKm: '',
   }
-}
-
-function openCreate() {
-  editingVehicle.value = null
-  form.value = { name: '', registration: '', year: '' }
   error.value = ''
-  dialogOpen.value = true
 }
-
-function openEdit(vehicle) {
-  editingVehicle.value = vehicle
-  form.value = {
-    name: vehicle.name ?? '',
-    registration: vehicle.registration ?? '',
-    year: vehicle.year ?? '',
-  }
-  error.value = ''
-  dialogOpen.value = true
-}
-
-function closeDialog() {
-  if (saving.value) return
-  dialogOpen.value = false
-  editingVehicle.value = null
-}
-
-async function saveVehicle() {
-  if (!form.value.name.trim()) return
+function closeModal() { if (!saving.value) modal.value = '' }
+function toCents(value) { return Math.round(Number(String(value).replace(',', '.')) * 100) }
+async function save() {
   saving.value = true
   error.value = ''
-  notice.value = ''
   try {
-    const payload = {
-      name: form.value.name.trim(),
-      registration: form.value.registration.trim() || null,
-      year: form.value.year ? Number(form.value.year) : null,
+    const f = form.value
+    if (modal.value === 'vehicle') {
+      await api('vehicles', { method: 'POST', body: JSON.stringify({ name: f.name, registration: f.registration || null, year: f.year ? Number(f.year) : null }) })
+    } else if (modal.value === 'service') {
+      await api('services', { method: 'POST', body: JSON.stringify({
+        vehicleId: Number(f.vehicleId), serviceDate: f.date, serviceType: f.serviceType, title: f.title,
+        odometerKm: f.odometerKm ? Number(f.odometerKm) : null, provider: f.provider || null,
+        description: f.description || null, laborCents: toCents(f.labor || 0), partsCents: toCents(f.parts || 0),
+        nextDueDate: f.nextDueDate || null, nextDueKm: f.nextDueKm ? Number(f.nextDueKm) : null,
+      }) })
+    } else if (modal.value === 'fuel') {
+      const litersMilli = Math.round(Number(String(f.liters).replace(',', '.')) * 1000)
+      const unitPriceCents = toCents(f.unitPrice)
+      const totalCents = f.total ? toCents(f.total) : Math.round(litersMilli * unitPriceCents / 1000)
+      await api('fuel', { method: 'POST', body: JSON.stringify({
+        vehicleId: Number(f.vehicleId), fillDate: f.date, odometerKm: Number(f.odometerKm),
+        litersMilli, unitPriceCents, totalCents, fullTank: Boolean(f.fullTank), station: f.station || null, notes: f.notes || null,
+      }) })
+    } else if (modal.value === 'expense') {
+      await api('expenses', { method: 'POST', body: JSON.stringify({
+        vehicleId: Number(f.vehicleId), expenseDate: f.date, category: f.category,
+        description: f.title, amountCents: toCents(f.amount), notes: f.notes || null,
+      }) })
+    } else if (modal.value === 'reminder') {
+      await api('reminders', { method: 'POST', body: JSON.stringify({
+        vehicleId: Number(f.vehicleId), title: f.title, reminderType: f.reminderType,
+        dueDate: f.dueDate || null, dueOdometerKm: f.dueOdometerKm ? Number(f.dueOdometerKm) : null, notes: f.notes || null,
+      }) })
     }
-    if (editingVehicle.value) {
-      await apiRequest('/' + editingVehicle.value.id, { method: 'PUT', body: JSON.stringify(payload) })
-    } else {
-      await apiRequest('', { method: 'POST', body: JSON.stringify(payload) })
-    }
-    const wasEditing = Boolean(editingVehicle.value)
-    dialogOpen.value = false
-    editingVehicle.value = null
-    await loadVehicles()
-    if (!error.value) notice.value = wasEditing ? 'Véhicule mis à jour.' : 'Véhicule ajouté à votre garage.'
-  } catch (exception) {
-    error.value = exception.message || 'Impossible d’enregistrer le véhicule.'
-  } finally {
-    saving.value = false
-  }
+    modal.value = ''
+    notice.value = 'Enregistrement effectué.'
+    await refresh()
+  } catch (e) { error.value = e.message || 'Enregistrement impossible.' }
+  finally { saving.value = false }
 }
-
-async function archiveVehicle(vehicle) {
-  if (!window.confirm('Archiver ' + vehicle.name + ' ?\nIl sera retiré du parc actif, sans suppression définitive de son historique.')) return
-  archivingId.value = vehicle.id
-  error.value = ''
-  notice.value = ''
-  try {
-    await apiRequest('/' + vehicle.id, { method: 'DELETE' })
-    vehicles.value = vehicles.value.filter(item => String(item.id) !== String(vehicle.id))
-    notice.value = vehicle.name + ' a été archivé.'
-  } catch (exception) {
-    error.value = exception.message || 'Impossible d’archiver ce véhicule.'
-  } finally {
-    archivingId.value = null
-  }
+async function remove(type, id) {
+  if (!window.confirm('Confirmer la suppression de cet élément ?')) return
+  try { await api(type + '/' + id, { method: 'DELETE' }); await refresh(); notice.value = 'Élément supprimé.' }
+  catch (e) { error.value = e.message }
 }
-
-onMounted(loadVehicles)
+function navTo(id) { page.value = id; error.value = ''; notice.value = '' }
+onMounted(refresh)
 </script>
 
 <template>
-  <main class="garage-dashboard">
-    <header class="gd-hero">
-      <div class="gd-hero-copy">
-        <span class="gd-kicker">ESPACE PERSONNEL <span class="gd-kicker-dot"></span> AUTOMOBILE</span>
-        <h1>Tableau de bord</h1>
-        <p>Une vue claire de votre parc automobile, au même endroit.</p>
+  <div class="garage-app">
+    <aside class="garage-sidebar">
+      <div class="garage-brand"><span class="brand-mark">G</span><span>GARAGE<span class="brand-dot">.</span></span></div>
+      <div class="sidebar-caption">ESPACE AUTOMOBILE</div>
+      <nav class="garage-nav" aria-label="Navigation Garage">
+        <button v-for="item in nav" :key="item.id" :class="{ active: page === item.id }" @click="navTo(item.id)">
+          <span class="nav-icon">{{ item.icon }}</span><span>{{ item.label }}</span>
+          <i v-if="item.id === 'reminders' && reminders.length" class="nav-count">{{ reminders.length }}</i>
+        </button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="sidebar-user"><span class="user-avatar">L</span><span><b>Mon espace</b><small>Personnel</small></span></div>
+        <span class="sidebar-version">GARAGE · 0.6.0</span>
       </div>
-      <button class="gd-primary gd-hero-action" type="button" @click="openCreate">
-        <span aria-hidden="true">＋</span> Ajouter un véhicule
-      </button>
-    </header>
+    </aside>
 
-    <div v-if="error" class="gd-alert gd-alert-error" role="alert">
-      <span aria-hidden="true">!</span><p>{{ error }}</p>
-      <button type="button" aria-label="Fermer" @click="error = ''">×</button>
-    </div>
-    <div v-if="notice" class="gd-alert gd-alert-success" role="status">
-      <span aria-hidden="true">✓</span><p>{{ notice }}</p>
-      <button type="button" aria-label="Fermer" @click="notice = ''">×</button>
-    </div>
-
-    <section class="gd-stats" aria-label="Indicateurs du parc">
-      <article class="gd-stat gd-stat-featured">
-        <div class="gd-stat-top"><span class="gd-stat-icon">🚘</span><span class="gd-stat-label">PARC ACTIF</span></div>
-        <strong>{{ loading ? '—' : vehicleCount }}</strong>
-        <span class="gd-stat-caption">{{ vehicleCount > 1 ? 'véhicules enregistrés' : 'véhicule enregistré' }}</span>
-      </article>
-      <article class="gd-stat">
-        <div class="gd-stat-top"><span class="gd-stat-icon gd-icon-blue">▤</span><span class="gd-stat-label">IDENTIFICATION</span></div>
-        <strong>{{ loading ? '—' : registrationCount }}<small v-if="!loading"> / {{ vehicleCount }}</small></strong>
-        <span class="gd-stat-caption">immatriculations renseignées</span>
-        <div class="gd-progress"><span :style="{ width: registrationRate + '%' }"></span></div>
-      </article>
-      <article class="gd-stat">
-        <div class="gd-stat-top"><span class="gd-stat-icon gd-icon-violet">◷</span><span class="gd-stat-label">ANNÉE MODÈLE</span></div>
-        <strong>{{ loading ? '—' : (newestYear ?? '—') }}</strong>
-        <span class="gd-stat-caption">{{ oldestYear ? 'Plus ancien : ' + oldestYear : 'Année non renseignée' }}</span>
-      </article>
-      <article class="gd-stat">
-        <div class="gd-stat-top"><span class="gd-stat-icon gd-icon-green">✓</span><span class="gd-stat-label">COMPLÉTUDE</span></div>
-        <strong>{{ loading ? '—' : registrationRate }}<small v-if="!loading">%</small></strong>
-        <span class="gd-stat-caption">des véhicules identifiés</span>
-      </article>
-    </section>
-
-    <section class="gd-content">
-      <div class="gd-main-column">
-        <div class="gd-section-head">
-          <div>
-            <span class="gd-kicker">VOTRE PARC</span>
-            <h2>Mes véhicules <span class="gd-count">{{ vehicleCount }}</span></h2>
-          </div>
-          <button class="gd-quiet-button" type="button" :disabled="loading" @click="loadVehicles" title="Actualiser" aria-label="Actualiser le parc">↻</button>
-        </div>
-
-        <div v-if="!loading && vehicles.length" class="gd-toolbar">
-          <label class="gd-search">
-            <span aria-hidden="true">⌕</span>
-            <input v-model="search" type="search" placeholder="Rechercher un véhicule…" aria-label="Rechercher un véhicule">
-            <button v-if="search" type="button" @click="search = ''" aria-label="Effacer la recherche">×</button>
+    <main class="garage-main">
+      <header class="topbar">
+        <div class="breadcrumb"><span>Garage</span><b>/</b>{{ nav.find(x => x.id === page)?.label }}</div>
+        <div class="topbar-actions">
+          <label class="vehicle-filter"><span>Véhicule</span>
+            <select v-model="selectedVehicle"><option value="all">Tout le parc</option><option v-for="v in vehicles" :key="v.id" :value="String(v.id)">{{ v.name }}</option></select>
           </label>
-          <label class="gd-sort">
-            <span>Trier</span>
-            <select v-model="sortBy" aria-label="Trier les véhicules">
-              <option value="recent">Plus récents</option>
-              <option value="name">Nom</option>
-              <option value="year">Année modèle</option>
-            </select>
-          </label>
+          <button class="icon-button" @click="refresh" title="Actualiser">↻</button>
+          <button class="top-add" @click="openModal('vehicle')">＋ Ajouter</button>
+        </div>
+      </header>
+
+      <div v-if="error" class="app-alert error" role="alert"><span>!</span>{{ error }}<button @click="error = ''">×</button></div>
+      <div v-if="notice" class="app-alert success" role="status"><span>✓</span>{{ notice }}<button @click="notice = ''">×</button></div>
+
+      <section v-if="page === 'dashboard'" class="page-content">
+        <div class="page-heading"><div><span class="eyebrow">VOTRE ESPACE PERSONNEL</span><h1>Bonjour, bienvenue dans votre garage.</h1><p>Le suivi complet de vos véhicules, de leur entretien et de vos dépenses.</p></div><button class="primary-button" @click="openModal('service')">＋ Enregistrer un entretien</button></div>
+        <div class="metric-grid">
+          <article class="metric-card"><span class="metric-icon blue">🚘</span><div><small>PARC ACTIF</small><strong>{{ vehicles.length }}</strong><em>véhicule(s)</em></div></article>
+          <article class="metric-card"><span class="metric-icon amber">🔧</span><div><small>ÉCHÉANCES OUVERTES</small><strong>{{ reminders.filter(r => r.status === 'open').length }}</strong><em>à suivre</em></div></article>
+          <article class="metric-card"><span class="metric-icon green">€</span><div><small>DÉPENSES CETTE ANNÉE</small><strong>{{ money(yearCosts) }}</strong><em>hors coûts non renseignés</em></div></article>
+          <article class="metric-card"><span class="metric-icon violet">⛽</span><div><small>CARBURANT CETTE ANNÉE</small><strong>{{ money(yearFuel) }}</strong><em>enregistré dans Garage</em></div></article>
         </div>
 
-        <div v-if="loading" class="gd-state">
-          <span class="gd-spinner"></span><strong>Chargement de votre garage</strong><p>Récupération des véhicules…</p>
-        </div>
-        <div v-else-if="filteredVehicles.length" class="gd-vehicle-grid">
-          <article v-for="vehicle in filteredVehicles" :key="vehicle.id" class="gd-vehicle-card">
-            <div class="gd-vehicle-cover">
-              <span class="gd-car-mark" aria-hidden="true">🚘</span>
-              <span class="gd-status"><i></i> ACTIF</span>
-              <button class="gd-more" type="button" @click="openEdit(vehicle)" :aria-label="'Modifier ' + vehicle.name" title="Modifier">···</button>
+        <div class="dashboard-feature-grid">
+          <section class="panel vehicle-showcase">
+            <div class="panel-title"><div><span class="eyebrow">VOTRE PARC</span><h2>{{ currentVehicle?.name || 'Sélection du véhicule' }}</h2></div><span class="live-pill"><i></i> ACTIF</span></div>
+            <div v-if="currentVehicle" class="showcase-body">
+              <div class="vehicle-visual"><div class="vehicle-glow"></div><div class="vehicle-silhouette">🚙</div><span class="visual-caption">{{ [currentVehicle.brand,currentVehicle.model].filter(Boolean).join(' ') || 'VÉHICULE PERSONNEL' }}</span></div>
+              <div class="vehicle-identity"><span class="eyebrow">VÉHICULE SÉLECTIONNÉ</span><h3>{{ currentVehicle.brand || currentVehicle.name }}</h3><p>{{ currentVehicle.model || currentVehicle.registration || 'Fiche à compléter' }}</p><div class="identity-specs"><span><small>IMMATRICULATION</small><b>{{ currentVehicle.registration || '—' }}</b></span><span><small>ANNÉE</small><b>{{ currentVehicle.year || '—' }}</b></span><span><small>KILOMÉTRAGE</small><b>{{ currentVehicle.current_odometer_km ? Number(currentVehicle.current_odometer_km).toLocaleString('fr-FR') + ' km' : 'À renseigner' }}</b></span></div><button class="subtle-button" @click="navTo('vehicles')">Voir la fiche véhicule →</button></div>
             </div>
-            <div class="gd-vehicle-body">
-              <div class="gd-vehicle-title">
-                <div><h3>{{ vehicle.name }}</h3><p>{{ vehicle.registration || 'Immatriculation non renseignée' }}</p></div>
-                <span v-if="vehicle.year" class="gd-year">{{ vehicle.year }}</span>
-              </div>
-              <div class="gd-vehicle-meta">
-                <span><b>Ajouté le</b>{{ formatDate(vehicle.created_at) }}</span>
-                <span><b>Année modèle</b>{{ vehicle.year || 'Non renseignée' }}</span>
-              </div>
-              <div class="gd-card-actions">
-                <button class="gd-outline-button" type="button" @click="openEdit(vehicle)">Modifier les informations</button>
-                <button class="gd-archive-button" type="button" :disabled="archivingId === vehicle.id" @click="archiveVehicle(vehicle)">
-                  {{ archivingId === vehicle.id ? 'Archivage…' : 'Archiver' }}
-                </button>
-              </div>
+            <div v-else class="empty-inline"><span>🚘</span><b>Ajoutez votre premier véhicule</b><button class="primary-button" @click="openModal('vehicle')">Ajouter un véhicule</button></div>
+            <div v-if="vehicles.length > 1" class="vehicle-selector"><button v-for="v in vehicles" :key="v.id" :class="{ selected: String(v.id) === String(selectedVehicle) }" @click="selectedVehicle = String(v.id)">{{ v.name }}</button></div>
+          </section>
+
+          <section class="panel next-service">
+            <div class="panel-title"><div><span class="eyebrow">À NE PAS OUBLIER</span><h2>Prochaines échéances</h2></div><button class="text-link" @click="navTo('reminders')">Tout voir →</button></div>
+            <div v-if="filtered(reminders).length" class="reminder-list">
+              <div v-for="r in filtered(reminders).slice(0,4)" :key="r.id" class="reminder-row"><span class="reminder-symbol">◷</span><div class="reminder-copy"><b>{{ r.title }}</b><small>{{ vehicleName(r.vehicle_id) }} · {{ r.due_odometer_km ? Number(r.due_odometer_km).toLocaleString('fr-FR') + ' km' : dateLabel(r.due_date) }}</small></div><span class="reminder-status">{{ r.status === 'open' ? 'À venir' : r.status }}</span></div>
             </div>
-          </article>
+            <div v-else class="panel-empty">Aucune échéance enregistrée.<button class="subtle-button" @click="openModal('reminder')">＋ Programmer une échéance</button></div>
+            <button v-if="filtered(reminders).length" class="panel-add" @click="openModal('reminder')">＋ Ajouter une échéance</button>
+          </section>
         </div>
-        <div v-else-if="vehicles.length" class="gd-empty gd-empty-search">
-          <span class="gd-empty-symbol">⌕</span><h3>Aucun résultat</h3>
-          <p>Essayez un autre nom, une autre immatriculation ou une autre année.</p>
-          <button class="gd-outline-button" type="button" @click="search = ''">Effacer la recherche</button>
-        </div>
-        <div v-else class="gd-empty">
-          <span class="gd-empty-symbol">🚙</span>
-          <h3>Votre garage commence ici</h3>
-          <p>Ajoutez votre premier véhicule pour commencer à construire son historique et suivre son entretien.</p>
-          <button class="gd-primary" type="button" @click="openCreate">＋ Ajouter mon premier véhicule</button>
-        </div>
-      </div>
 
-      <aside class="gd-side-column">
-        <section class="gd-side-panel">
-          <div class="gd-side-heading"><span class="gd-kicker">EN UN COUP D’ŒIL</span><span class="gd-side-symbol">◈</span></div>
-          <h3>État de votre parc</h3>
-          <p class="gd-side-description">Les informations actuellement renseignées sur vos véhicules.</p>
-          <div class="gd-completion-row"><span>Immatriculation</span><strong>{{ loading ? '—' : registrationRate + '%' }}</strong></div>
-          <div class="gd-progress gd-progress-large"><span :style="{ width: registrationRate + '%' }"></span></div>
-          <div class="gd-side-divider"></div>
-          <div class="gd-side-fact"><span>Véhicules actifs</span><strong>{{ loading ? '—' : vehicleCount }}</strong></div>
-          <div class="gd-side-fact"><span>Années renseignées</span><strong>{{ loading ? '—' : yearValues.length }} / {{ vehicleCount }}</strong></div>
-        </section>
-
-        <section class="gd-side-panel gd-tip-panel">
-          <span class="gd-tip-icon">✦</span>
-          <span class="gd-kicker">CONSEIL</span>
-          <h3>Gardez votre dossier à jour</h3>
-          <p>Renseignez l’immatriculation et l’année modèle pour retrouver facilement chaque véhicule.</p>
-          <button class="gd-text-button" type="button" @click="openCreate">Ajouter un véhicule <span>→</span></button>
-        </section>
-        <div class="gd-version-note">GARAGE <span>•</span> VOTRE ESPACE AUTOMOBILE</div>
-      </aside>
-    </section>
-
-    <div v-if="dialogOpen" class="gd-modal-backdrop" @click.self="closeDialog" @keydown.esc="closeDialog">
-      <section class="gd-modal" role="dialog" aria-modal="true" :aria-labelledby="'gd-modal-title'">
-        <div class="gd-modal-head">
-          <div><span class="gd-kicker">{{ editingVehicle ? 'VOTRE PARC' : 'NOUVEAU VÉHICULE' }}</span>
-            <h2 id="gd-modal-title">{{ editingVehicle ? 'Modifier le véhicule' : 'Ajouter un véhicule' }}</h2></div>
-          <button class="gd-modal-close" type="button" @click="closeDialog" aria-label="Fermer">×</button>
+        <div class="dashboard-lower-grid">
+          <section class="panel">
+            <div class="panel-title"><div><span class="eyebrow">HISTORIQUE</span><h2>Derniers entretiens</h2></div><button class="text-link" @click="navTo('maintenance')">Historique complet →</button></div>
+            <div v-if="filtered(dashboard.recentServices || []).length" class="data-table-wrap"><table class="data-table"><thead><tr><th>DATE</th><th>INTERVENTION</th><th>VÉHICULE</th><th>COÛT</th></tr></thead><tbody><tr v-for="s in filtered(dashboard.recentServices || []).slice(0,5)" :key="s.id"><td>{{ dateLabel(s.service_date) }}</td><td><b>{{ s.title }}</b><small>{{ s.service_type }}</small></td><td>{{ vehicleName(s.vehicle_id) }}</td><td class="amount">{{ money(s.total_cents) }}</td></tr></tbody></table></div>
+            <div v-else class="panel-empty">Votre historique d'entretien apparaîtra ici.<button class="subtle-button" @click="openModal('service')">＋ Ajouter un entretien</button></div>
+          </section>
+          <section class="panel budget-panel">
+            <div class="panel-title"><div><span class="eyebrow">BUDGET AUTOMOBILE</span><h2>Coûts de l'année</h2></div><span class="budget-badge">EUR</span></div>
+            <div class="budget-total">{{ money(yearCosts) }}<small>total enregistré</small></div>
+            <div class="cost-bar"><span class="fuel-bar" :style="{ width: yearCosts ? (yearFuel / yearCosts * 100) + '%' : '0%' }"></span></div>
+            <div class="cost-legend"><span><i class="fuel-dot"></i> Carburant <b>{{ money(yearFuel) }}</b></span><span><i class="other-dot"></i> Autres dépenses <b>{{ money(dashboard.stats?.annualExpensesCents || 0) }}</b></span></div>
+            <button class="subtle-button" @click="navTo('expenses')">Consulter les dépenses →</button>
+          </section>
         </div>
-        <form class="gd-form" @submit.prevent="saveVehicle">
-          <label><span>Nom du véhicule <b>*</b></span><input v-model.trim="form.name" maxlength="128" required autofocus placeholder="Ex. voiture principale"></label>
-          <label><span>Immatriculation</span><input v-model.trim="form.registration" maxlength="32" placeholder="Ex. AB-123-CD"></label>
-          <label><span>Année modèle</span><input v-model.number="form.year" type="number" min="1886" :max="new Date().getFullYear() + 1" placeholder="Ex. 2022"></label>
-          <p v-if="error" class="gd-form-error" role="alert">{{ error }}</p>
-          <div class="gd-modal-actions">
-            <button class="gd-outline-button" type="button" :disabled="saving" @click="closeDialog">Annuler</button>
-            <button class="gd-primary" type="submit" :disabled="saving || !form.name.trim()">{{ saving ? 'Enregistrement…' : (editingVehicle ? 'Enregistrer' : 'Ajouter au garage') }}</button>
-          </div>
+      </section>
+
+      <section v-else-if="page === 'vehicles'" class="page-content">
+        <div class="page-heading"><div><span class="eyebrow">VOTRE PARC AUTOMOBILE</span><h1>Mes véhicules</h1><p>Chaque véhicule dispose de son historique, ses entretiens et ses coûts.</p></div><button class="primary-button" @click="openModal('vehicle')">＋ Nouveau véhicule</button></div>
+        <div class="list-toolbar"><input v-model="search" placeholder="Rechercher un véhicule…"><span>{{ visibleVehicles.length }} véhicule(s)</span></div>
+        <div class="vehicle-cards"><article v-for="v in visibleVehicles" :key="v.id" class="vehicle-card"><div class="vehicle-card-art"><span>🚙</span><small>{{ v.brand || 'VÉHICULE' }}</small></div><div class="vehicle-card-content"><span class="live-pill"><i></i> ACTIF</span><h3>{{ v.name }}</h3><p>{{ [v.brand,v.model].filter(Boolean).join(' ') || 'Marque et modèle à compléter' }}</p><div class="vehicle-card-meta"><span><small>IMMATRICULATION</small><b>{{ v.registration || '—' }}</b></span><span><small>ANNÉE</small><b>{{ v.year || '—' }}</b></span><span><small>KILOMÉTRAGE</small><b>{{ v.current_odometer_km ? Number(v.current_odometer_km).toLocaleString('fr-FR') + ' km' : '—' }}</b></span></div><button class="subtle-button" @click="selectedVehicle = String(v.id); navTo('dashboard')">Ouvrir le tableau de bord →</button></div></article></div>
+        <div v-if="!vehicles.length && !loading" class="large-empty"><span>🚘</span><h2>Votre garage commence ici</h2><p>Ajoutez un véhicule pour enregistrer son entretien, ses pleins et toutes ses dépenses.</p><button class="primary-button" @click="openModal('vehicle')">Ajouter mon premier véhicule</button></div>
+      </section>
+
+      <section v-else-if="page === 'maintenance'" class="page-content">
+        <div class="page-heading"><div><span class="eyebrow">CARNET D'ENTRETIEN</span><h1>Entretiens & réparations</h1><p>Historique des interventions, coûts et prochaines échéances kilométriques.</p></div><button class="primary-button" @click="openModal('service')">＋ Enregistrer un entretien</button></div>
+        <div class="metric-grid compact"><article class="metric-card"><span class="metric-icon blue">🔧</span><div><small>INTERVENTIONS</small><strong>{{ filtered(services).length }}</strong><em>enregistrées</em></div></article><article class="metric-card"><span class="metric-icon green">€</span><div><small>COÛT TOTAL</small><strong>{{ money(filtered(services).reduce((a,x)=>a+Number(x.total_cents||0),0)) }}</strong><em>historique visible</em></div></article><article class="metric-card"><span class="metric-icon amber">◷</span><div><small>À PLANIFIER</small><strong>{{ filtered(services).filter(x=>x.next_due_date||x.next_due_km).length }}</strong><em>prochaines échéances</em></div></article></div>
+        <section class="panel"><div class="panel-title"><div><span class="eyebrow">JOURNAL TECHNIQUE</span><h2>Historique des interventions</h2></div></div><div v-if="filtered(services).length" class="data-table-wrap"><table class="data-table"><thead><tr><th>DATE</th><th>VÉHICULE / OPÉRATION</th><th>KILOMÉTRAGE</th><th>PRESTATAIRE</th><th>PROCHAIN ENTRETIEN</th><th>COÛT</th><th></th></tr></thead><tbody><tr v-for="s in filtered(services)" :key="s.id"><td>{{ dateLabel(s.service_date) }}</td><td><b>{{ s.title }}</b><small>{{ s.service_type }} · {{ vehicleName(s.vehicle_id) }}</small></td><td>{{ s.odometer_km ? Number(s.odometer_km).toLocaleString('fr-FR') + ' km' : '—' }}</td><td>{{ s.provider || '—' }}</td><td>{{ s.next_due_km ? Number(s.next_due_km).toLocaleString('fr-FR') + ' km' : dateLabel(s.next_due_date) }}</td><td class="amount">{{ money(s.total_cents) }}</td><td><button class="row-delete" @click="remove('services',s.id)">×</button></td></tr></tbody></table></div><div v-else class="panel-empty">Aucune intervention enregistrée.<button class="subtle-button" @click="openModal('service')">＋ Ajouter la première intervention</button></div></section>
+      </section>
+
+      <section v-else-if="page === 'fuel'" class="page-content">
+        <div class="page-heading"><div><span class="eyebrow">SUIVI DE CONSOMMATION</span><h1>Carburant</h1><p>Historique des pleins, prix au litre et consommation moyenne.</p></div><button class="primary-button" @click="openModal('fuel')">＋ Enregistrer un plein</button></div>
+        <div class="metric-grid compact"><article class="metric-card"><span class="metric-icon violet">⛽</span><div><small>VOLUME ENREGISTRÉ</small><strong>{{ (filtered(fuelEntries).reduce((a,x)=>a+Number(x.liters_milli||0),0)/1000).toLocaleString('fr-FR',{maximumFractionDigits:1}) }} L</strong><em>tous les pleins</em></div></article><article class="metric-card"><span class="metric-icon green">€</span><div><small>DÉPENSE CARBURANT</small><strong>{{ money(filtered(fuelEntries).reduce((a,x)=>a+Number(x.total_cents||0),0)) }}</strong><em>historique enregistré</em></div></article><article class="metric-card"><span class="metric-icon blue">◷</span><div><small>NOMBRE DE PLEINS</small><strong>{{ filtered(fuelEntries).length }}</strong><em>enregistrés</em></div></article></div>
+        <section class="panel"><div class="panel-title"><div><span class="eyebrow">CARNET DE CARBURANT</span><h2>Historique des pleins</h2></div><span class="budget-badge">Budget compatible</span></div><div v-if="filtered(fuelEntries).length" class="data-table-wrap"><table class="data-table"><thead><tr><th>DATE</th><th>VÉHICULE</th><th>KILOMÉTRAGE</th><th>VOLUME</th><th>PRIX / L</th><th>STATION</th><th>TOTAL</th></tr></thead><tbody><tr v-for="f in filtered(fuelEntries)" :key="f.id"><td>{{ dateLabel(f.fill_date) }}</td><td>{{ vehicleName(f.vehicle_id) }}</td><td>{{ Number(f.odometer_km).toLocaleString('fr-FR') }} km</td><td>{{ (Number(f.liters_milli)/1000).toFixed(2).replace('.',',') }} L</td><td>{{ money(f.unit_price_cents) }}</td><td>{{ f.station || '—' }}</td><td class="amount">{{ money(f.total_cents) }}</td></tr></tbody></table></div><div v-else class="panel-empty">Aucun plein enregistré. Ajoutez vos pleins pour calculer la consommation et le coût au kilomètre.<button class="subtle-button" @click="openModal('fuel')">＋ Enregistrer un plein</button></div></section>
+        <section class="integration-callout"><span class="integration-logo">B</span><div><b>Synchronisation avec Budget</b><p>Récupérez les paiements carte déjà importés par Budget et associez-les à vos pleins pour éviter les doubles saisies.</p></div><button class="subtle-button" @click="navTo('settings')">Configurer →</button></section>
+      </section>
+
+      <section v-else-if="page === 'expenses'" class="page-content">
+        <div class="page-heading"><div><span class="eyebrow">PILOTAGE FINANCIER</span><h1>Dépenses automobiles</h1><p>Suivez le coût réel de possession et d'utilisation de chaque véhicule.</p></div><button class="primary-button" @click="openModal('expense')">＋ Ajouter une dépense</button></div>
+        <div class="metric-grid compact"><article class="metric-card"><span class="metric-icon green">€</span><div><small>TOTAL ENREGISTRÉ</small><strong>{{ money(filtered(expenses).reduce((a,x)=>a+Number(x.amount_cents||0),0)) }}</strong><em>hors carburant</em></div></article><article class="metric-card"><span class="metric-icon blue">▤</span><div><small>OPÉRATIONS</small><strong>{{ filtered(expenses).length }}</strong><em>enregistrées</em></div></article><article class="metric-card"><span class="metric-icon amber">🚘</span><div><small>VÉHICULES CONCERNÉS</small><strong>{{ new Set(filtered(expenses).map(x=>x.vehicle_id)).size }}</strong><em>avec dépenses</em></div></article></div>
+        <section class="panel"><div class="panel-title"><div><span class="eyebrow">REGISTRE FINANCIER</span><h2>Mes dépenses</h2></div></div><div v-if="filtered(expenses).length" class="data-table-wrap"><table class="data-table"><thead><tr><th>DATE</th><th>DESCRIPTION</th><th>CATÉGORIE</th><th>VÉHICULE</th><th>MONTANT</th><th></th></tr></thead><tbody><tr v-for="e in filtered(expenses)" :key="e.id"><td>{{ dateLabel(e.expense_date) }}</td><td><b>{{ e.description }}</b></td><td><span class="category-chip">{{ e.category }}</span></td><td>{{ vehicleName(e.vehicle_id) }}</td><td class="amount">{{ money(e.amount_cents) }}</td><td><button class="row-delete" @click="remove('expenses',e.id)">×</button></td></tr></tbody></table></div><div v-else class="panel-empty">Aucune dépense enregistrée.<button class="subtle-button" @click="openModal('expense')">＋ Ajouter une dépense</button></div></section>
+      </section>
+
+      <section v-else-if="page === 'reminders'" class="page-content">
+        <div class="page-heading"><div><span class="eyebrow">PLANIFICATION</span><h1>Échéances & rappels</h1><p>Ne ratez plus un entretien, un contrôle technique ou une échéance administrative.</p></div><button class="primary-button" @click="openModal('reminder')">＋ Programmer un rappel</button></div>
+        <section class="panel"><div class="panel-title"><div><span class="eyebrow">AGENDA AUTOMOBILE</span><h2>Échéances programmées</h2></div></div><div v-if="filtered(reminders).length" class="reminder-list large"><div v-for="r in filtered(reminders)" :key="r.id" class="reminder-row"><span class="reminder-symbol">◷</span><div class="reminder-copy"><b>{{ r.title }}</b><small>{{ r.reminder_type }} · {{ vehicleName(r.vehicle_id) }}</small></div><span class="reminder-date">{{ r.due_odometer_km ? Number(r.due_odometer_km).toLocaleString('fr-FR') + ' km' : dateLabel(r.due_date) }}</span><span class="reminder-status">{{ r.status }}</span><button class="row-delete" @click="remove('reminders',r.id)">×</button></div></div><div v-else class="panel-empty">Aucun rappel programmé.<button class="subtle-button" @click="openModal('reminder')">＋ Programmer une échéance</button></div></section>
+      </section>
+
+      <section v-else-if="page === 'documents'" class="page-content">
+        <div class="page-heading"><div><span class="eyebrow">DOSSIER NUMÉRIQUE</span><h1>Documents</h1><p>Centralisez les factures, justificatifs et documents administratifs de vos véhicules.</p></div></div>
+        <section class="document-placeholder"><span>▤</span><h2>Documents Nextcloud</h2><p>Le module est prévu pour stocker les pièces dans tes fichiers Nextcloud et les rattacher à un véhicule, un entretien ou une dépense. L'interface de liaison au sélecteur de fichiers sera ajoutée avec la prochaine étape documentaire.</p><button class="subtle-button" @click="navTo('maintenance')">Voir les entretiens →</button></section>
+      </section>
+
+      <section v-else-if="page === 'settings'" class="page-content">
+        <div class="page-heading"><div><span class="eyebrow">CONNEXIONS</span><h1>Intégrations</h1><p>Connectez Garage aux applications Nextcloud que vous utilisez déjà.</p></div></div>
+        <section class="integration-card"><div class="integration-head"><span class="integration-logo">B</span><div><h2>Budget — Otherworld</h2><p>Synchronisation des dépenses et des transactions de carburant.</p></div><span class="integration-state">API disponible</span></div><div class="integration-details"><b>Ce qui sera synchronisé</b><ul><li>Import des transactions carburant existantes depuis Budget.</li><li>Création d'une dépense Budget lorsqu'un plein est enregistré dans Garage.</li><li>Association des deux enregistrements pour empêcher les doublons.</li><li>Conservation de la synchronisation bancaire dans Budget (aucun accès bancaire direct depuis Garage).</li></ul></div><p class="integration-note">La connexion API nécessite un mot de passe d'application Nextcloud dédié, qui sera chiffré côté serveur. Aucun mot de passe bancaire ne sera demandé à Garage.</p><button class="primary-button" disabled>Configurer la connexion — prochaine étape</button></section>
+      </section>
+
+      <div v-if="loading" class="loading-overlay"><span class="spinner"></span>Chargement de votre garage…</div>
+    </main>
+
+    <div v-if="modal" class="modal-backdrop" @click.self="closeModal">
+      <section class="record-modal" role="dialog" aria-modal="true">
+        <header><div><span class="eyebrow">NOUVEL ENREGISTREMENT</span><h2>{{ ({vehicle:'Ajouter un véhicule',service:'Nouvel entretien',fuel:'Nouveau plein',expense:'Nouvelle dépense',reminder:'Nouvelle échéance'})[modal] }}</h2></div><button class="close-modal" @click="closeModal">×</button></header>
+        <form @submit.prevent="save">
+          <template v-if="modal === 'vehicle'">
+            <label>Nom du véhicule *<input v-model.trim="form.name" required maxlength="128" placeholder="Ex. voiture principale"></label>
+            <div class="form-grid"><label>Immatriculation<input v-model.trim="form.registration" placeholder="AB-123-CD"></label><label>Année<input v-model.number="form.year" type="number" min="1886" :max="new Date().getFullYear()+1"></label></div>
+          </template>
+          <template v-else>
+            <label>Véhicule<select v-model="form.vehicleId" required><option v-for="v in vehicles" :key="v.id" :value="v.id">{{ v.name }}</option></select></label>
+            <div v-if="modal !== 'reminder'" class="form-grid"><label>Date<input v-model="form.date" type="date" required></label><label v-if="modal === 'service' || modal === 'fuel'">Kilométrage (km)<input v-model="form.odometerKm" type="number" min="0" required></label></div>
+            <template v-if="modal === 'service'">
+              <div class="form-grid"><label>Type d'intervention<select v-model="form.serviceType"><option>Entretien courant</option><option>Vidange</option><option>Freinage</option><option>Pneumatiques</option><option>Distribution</option><option>Batterie</option><option>Réparation</option><option>Contrôle technique</option><option>Autre</option></select></label><label>Intitulé<input v-model.trim="form.title" required placeholder="Ex. Vidange + filtres"></label></div>
+              <label>Garage / prestataire<input v-model.trim="form.provider" placeholder="Nom du garage"></label>
+              <div class="form-grid"><label>Main-d'œuvre (€)<input v-model="form.labor" type="number" min="0" step="0.01"></label><label>Pièces (€)<input v-model="form.parts" type="number" min="0" step="0.01"></label></div>
+              <div class="form-grid"><label>Prochaine date<input v-model="form.nextDueDate" type="date"></label><label>Prochain km<input v-model="form.nextDueKm" type="number" min="0"></label></div>
+              <label>Description<textarea v-model="form.description" rows="3"></textarea></label>
+            </template>
+            <template v-else-if="modal === 'fuel'">
+              <div class="form-grid"><label>Volume (litres)<input v-model="form.liters" type="number" min="0.001" step="0.001" required></label><label>Prix au litre (€)<input v-model="form.unitPrice" type="number" min="0.001" step="0.001" required></label></div>
+              <div class="form-grid"><label>Total payé (€)<input v-model="form.total" type="number" min="0.01" step="0.01" placeholder="Calculé automatiquement"></label><label>Station<input v-model="form.station" placeholder="Station-service"></label></div>
+              <label class="check-label"><input v-model="form.fullTank" type="checkbox"> Plein complet</label>
+              <label>Notes<textarea v-model="form.notes" rows="2"></textarea></label>
+            </template>
+            <template v-else-if="modal === 'expense'">
+              <label>Date<input v-model="form.date" type="date" required></label>
+              <div class="form-grid"><label>Catégorie<select v-model="form.category"><option>Assurance</option><option>Contrôle technique</option><option>Pneumatiques</option><option>Péage / stationnement</option><option>Réparation</option><option>Accessoires</option><option>Autre</option></select></label><label>Montant (€)<input v-model="form.amount" type="number" min="0.01" step="0.01" required></label></div>
+              <label>Description<input v-model.trim="form.title" required placeholder="Ex. Assurance annuelle"></label>
+              <label>Notes<textarea v-model="form.notes" rows="2"></textarea></label>
+            </template>
+            <template v-else-if="modal === 'reminder'">
+              <label>Intitulé<input v-model.trim="form.title" required placeholder="Ex. Contrôle technique"></label>
+              <label>Type<select v-model="form.reminderType"><option>Entretien</option><option>Contrôle technique</option><option>Assurance</option><option>Administratif</option><option>Autre</option></select></label>
+              <div class="form-grid"><label>Échéance date<input v-model="form.dueDate" type="date"></label><label>Échéance km<input v-model="form.dueOdometerKm" type="number" min="0"></label></div>
+              <label>Notes<textarea v-model="form.notes" rows="2"></textarea></label>
+            </template>
+          </template>
+          <p v-if="error" class="form-error">{{ error }}</p>
+          <footer><button type="button" class="secondary-button" @click="closeModal">Annuler</button><button type="submit" class="primary-button" :disabled="saving">{{ saving ? 'Enregistrement…' : 'Enregistrer' }}</button></footer>
         </form>
       </section>
     </div>
-  </main>
+  </div>
 </template>
