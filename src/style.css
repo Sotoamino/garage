@@ -38,7 +38,7 @@
 .page-heading h1 { margin:8px 0 6px; font-size:clamp(25px,2.4vw,34px); font-weight:770; letter-spacing:-.04em; }
 .page-heading p { margin:0; color:var(--g-muted); font-size:12px; }
 .metric-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin-bottom:18px; }
-.metric-grid.compact { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.metric-grid.compact { grid-template-columns:repeat(4,minmax(0,1fr)); }
 .metric-card { display:flex; align-items:center; gap:13px; min-width:0; min-height:104px; padding:17px 19px; border:1px solid var(--g-line); border-radius:12px; background:linear-gradient(145deg,#101b30,#0c1424); }
 .metric-icon { display:grid; place-items:center; flex:0 0 39px; width:39px; height:39px; border-radius:11px; background:#1b3153; font-size:17px; }
 .metric-icon.blue { background:#1a3155; }.metric-icon.amber { background:#3a2b1c; }.metric-icon.green { background:#16372e; }.metric-icon.violet { background:#30274d; }
@@ -111,3 +111,19 @@
 @media (max-width:600px) { .budget-connect-form { grid-template-columns:1fr; }.budget-connect-form .primary-button { width:100%; } }
 
 .import-help { margin:-5px 0 15px; color:#8da1bf; font-size:10px; line-height:1.6; }
+
+.stats-breakdown { display:grid; gap:20px; padding:8px 0; }
+.stats-breakdown-row > div:first-child { display:flex; align-items:center; justify-content:space-between; margin-bottom:9px; }
+.stats-breakdown-row b { color:#c8d6ea; font-size:11px; }
+.stats-breakdown-row strong { color:#f0f5ff; font-size:12px; }
+.stats-breakdown-row small { display:block; margin-top:5px; color:#7285a2; font-size:9px; }
+.stats-track { height:9px; overflow:hidden; border-radius:8px; background:#1b2b44; }
+.stats-track span { display:block; height:100%; border-radius:8px; }
+.stats-track .fuel { background:linear-gradient(90deg,#3987eb,#7dbaff); }
+.stats-track .service { background:linear-gradient(90deg,#9a79df,#c0a7ff); }
+.stats-track .other { background:linear-gradient(90deg,#27a87c,#69d4aa); }
+.stats-kpis { display:grid; gap:0; }
+.stats-kpis div { display:flex; align-items:center; justify-content:space-between; padding:15px 2px; border-bottom:1px solid var(--g-line); color:#91a4c0; font-size:10px; }
+.stats-kpis div:last-child { border-bottom:0; }
+.stats-kpis b { color:#e7effc; font-size:15px; }
+@media (max-width:480px) { .metric-grid.compact { grid-template-columns:repeat(2,minmax(0,1fr)); } }
