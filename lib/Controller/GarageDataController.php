@@ -241,6 +241,9 @@ final class GarageDataController extends OCSController {
             ->where($query->expr()->eq('uid', $query->createNamedParameter($uid)))
             ->orderBy($order, 'DESC')->addOrderBy('id', 'DESC')
             ->setMaxResults($limit);
+        if ($table === 'garage_vehicles') {
+            $query->andWhere($query->expr()->isNull('deleted_at'));
+        }
         $result = $query->executeQuery();
         try {
             return $result->fetchAllAssociative();
