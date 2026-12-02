@@ -33,14 +33,16 @@ final class VehicleController extends OCSController {
     }
 
     #[NoAdminRequired]
-    public function create(string $name, ?string $registration = null, ?int $year = null): DataResponse {
+    public function create(string $name, ?string $registration = null, ?int $year = null, ?string $brand = null, ?string $model = null, ?string $fuelType = null, ?string $engine = null, ?string $vin = null, ?string $firstRegistration = null, ?string $purchaseDate = null, ?int $purchasePriceCents = null, ?int $currentOdometerKm = null, ?string $notes = null): DataResponse {
         $uid = $this->uid();
         if ($uid === null) {
             return new DataResponse(['message' => 'Authentification requise.'], Http::STATUS_UNAUTHORIZED);
         }
 
         try {
-            return new DataResponse($this->service->create($uid, $name, $registration, $year), Http::STATUS_CREATED);
+            $vehicle = $this->service->create($uid, $name, $registration, $year);
+            $vehicle = $this->service->updateDetails($uid, (int)$vehicle['id'], $brand, $model, $fuelType, $engine, $vin, $firstRegistration, $purchaseDate, $purchasePriceCents, $currentOdometerKm, $notes);
+            return new DataResponse($vehicle, Http::STATUS_CREATED);
         } catch (InvalidArgumentException $exception) {
             return new DataResponse(['message' => $exception->getMessage()], Http::STATUS_BAD_REQUEST);
         }
@@ -61,14 +63,15 @@ final class VehicleController extends OCSController {
     }
 
     #[NoAdminRequired]
-    public function update(int $id, string $name, ?string $registration = null, ?int $year = null): DataResponse {
+    public function update(int $id, string $name, ?string $registration = null, ?int $year = null, ?string $brand = null, ?string $model = null, ?string $fuelType = null, ?string $engine = null, ?string $vin = null, ?string $firstRegistration = null, ?string $purchaseDate = null, ?int $purchasePriceCents = null, ?int $currentOdometerKm = null, ?string $notes = null): DataResponse {
         $uid = $this->uid();
         if ($uid === null) {
             return new DataResponse(['message' => 'Authentification requise.'], Http::STATUS_UNAUTHORIZED);
         }
 
         try {
-            return new DataResponse($this->service->update($uid, $id, $name, $registration, $year));
+            $this->service->update($uid, $id, $name, $registration, $year);
+            return new DataResponse($this->service->updateDetails($uid, $id, $brand, $model, $fuelType, $engine, $vin, $firstRegistration, $purchaseDate, $purchasePriceCents, $currentOdometerKm, $notes));
         } catch (VehicleNotFoundException) {
             return new DataResponse(['message' => 'Véhicule introuvable.'], Http::STATUS_NOT_FOUND);
         } catch (InvalidArgumentException $exception) {

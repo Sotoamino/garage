@@ -63,6 +63,59 @@ final class VehicleService {
         return $this->findForUser($uid, $id);
     }
 
+    public function updateDetails(
+        string $uid,
+        int $id,
+        ?string $brand,
+        ?string $model,
+        ?string $fuelType,
+        ?string $engine,
+        ?string $vin,
+        ?string $firstRegistration,
+        ?string $purchaseDate,
+        ?int $purchasePriceCents,
+        ?int $currentOdometerKm,
+        ?string $notes,
+    ): array {
+        $this->findForUser($uid, $id);
+        $values = [
+            'brand' => $brand,
+            'model' => $model,
+            'fuel_type' => $fuelType,
+            'engine' => $engine,
+            'vin' => $vin,
+            'first_registration' => $firstRegistration,
+            'purchase_date' => $purchaseDate,
+            'purchase_price_cents' => $purchasePriceCents,
+            'current_odometer_km' => $currentOdometerKm,
+            'notes' => $notes,
+        ];
+        foreach (['brand' => 80, 'model' => 100, 'fuel_type' => 32, 'engine' => 100, 'vin' => 32] as $field => $limit) {
+            if ($values[$field] !== null && mb_strlen($values[$field]) > $limit) {
+                throw new InvalidArgumentException('Le champ ' . $field . ' est trop long.');
+            }
+        }
+        if ($currentOdometerKm !== null && $currentOdometerKm < 0) {
+            throw new InvalidArgumentException('Le kilométrage ne peut pas être négatif.');
+        }
+        if ($purchasePriceCents !== null && $purchasePriceCents < 0) {
+            throw new InvalidArgumentException('Le prix d’achat ne peut pas être négatif.');
+        }
+
+        $query = $this->db->getQueryBuilder();
+        $query->update('garage_vehicles');
+        foreach ($values as $field => $value) {
+            $query->set($field, $query->createNamedParameter($value));
+        }
+        $query->set('updated_at', $query->createNamedParameter(time()))
+            ->where($query->expr()->eq('id', $query->createNamedParameter($id)))
+            ->andWhere($query->expr()->eq('uid', $query->createNamedParameter($uid)))
+            ->andWhere($query->expr()->isNull('deleted_at'))
+            ->executeStatement();
+
+        return $this->findForUser($uid, $id);
+    }
+
     public function softDelete(string $uid, int $id): void {
         $this->findForUser($uid, $id);
 
