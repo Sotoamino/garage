@@ -59,7 +59,7 @@ final class BudgetApiService {
         if ($encrypted === '') throw new RuntimeException('Budget n’est pas connecté.');
         try {
             return $this->crypto->decrypt($encrypted);
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             throw new RuntimeException('Le secret Budget ne peut pas être déchiffré. Reconnectez Budget.');
         }
     }
@@ -80,7 +80,7 @@ final class BudgetApiService {
         }
         try {
             $response = $this->clients->newClient()->request($method, $url, $options);
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             throw new RuntimeException('Impossible de joindre l’API Budget depuis Nextcloud. Vérifiez la résolution DNS et le routage HTTP interne.');
         }
         $status = $response->getStatusCode();
