@@ -15,7 +15,7 @@ Le conteneur Nextcloud n'a pas besoin de Node.js ni de npm : le frontend est com
 
 ## État
 
-La version 0.3.0 fournit le socle initial : page d'application, navigation, API OCS de véhicules, isolation par UID, migration de la table des véhicules et interface Vue minimale.
+La version 0.5.0 fournit un tableau de bord responsive, des indicateurs calculés à partir du parc enregistré, la recherche et le tri des véhicules, ainsi que l'ajout, la modification et l'archivage via l'API OCS. Les données restent isolées par UID Nextcloud.
 
 Cette version n'est pas encore certifiée pour la production. La migration, l'autowiring, les requêtes DBAL et les échanges OCS doivent être testés sur une instance Nextcloud 35 jetable avant toute installation sur une instance contenant des données importantes.
 
@@ -52,6 +52,7 @@ Ne pas lancer ces commandes sur une instance de production avant validation sur 
 ## Structure
 
 - appinfo/ : métadonnées et routes
+- img/ : icône de navigation Nextcloud
 - lib/AppInfo/ : entrée de l'application
 - lib/Controller/ : page et API OCS
 - lib/Db/ : accès DBAL
