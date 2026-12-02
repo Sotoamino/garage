@@ -16,7 +16,13 @@ const selectedVehicle = ref('all')
 const modal = ref('')
 const form = ref({})
 const search = ref('')
-const budgetConnected = ref(false)
+const budgetStatus = ref({ connected: false })
+const budgetAccounts = ref([])
+const budgetCategories = ref([])
+const budgetPassword = ref('')
+const budgetAccountId = ref('')
+const budgetCategoryId = ref('')
+const budgetLoading = ref(false)
 
 const nav = [
   { id: 'dashboard', label: 'Tableau de bord', icon: '▦' },
@@ -28,7 +34,7 @@ const nav = [
   { id: 'documents', label: 'Documents', icon: '▤' },
   { id: 'settings', label: 'Intégrations', icon: '⚙' },
 ]
-const currentVehicle = computed(() => vehicles.value.find(v => String(v.id) === String(selectedVehicle.value)) || null)
+const currentVehicle = computed(() => vehicles.value.find(v => String(v.id) === String(selectedVehicle.value)) || (selectedVehicle.value === 'all' ? vehicles.value[0] : null) || null)
 const money = cents => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format((Number(cents) || 0) / 100)
 const dateLabel = value => value ? new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium' }).format(new Date(value + 'T12:00:00')) : '—'
 const filtered = list => list.filter(x => selectedVehicle.value === 'all' || String(x.vehicle_id) === String(selectedVehicle.value))
@@ -71,6 +77,37 @@ async function refresh() {
     error.value = e.message || 'Impossible de charger Garage.'
   } finally { loading.value = false }
 }
+async function loadBudget() {
+  try {
+    budgetStatus.value = await api('budget/status')
+    if (budgetStatus.value.connected) {
+      const [accounts, categories] = await Promise.all([api('budget/accounts'), api('budget/categories')])
+      budgetAccounts.value = accounts || []
+      budgetCategories.value = categories || []
+      if (!budgetAccountId.value) budgetAccountId.value = String(budgetAccounts.value.find(a => !a.closed && !a.shared)?.id || '')
+      if (!budgetCategoryId.value) budgetCategoryId.value = String(budgetCategories.value.find(c => /carburant|essence|fuel/i.test(c.name))?.id || '')
+    }
+  } catch (e) { budgetStatus.value = { connected: false, error: e.message } }
+}
+async function connectBudget() {
+  budgetLoading.value = true
+  error.value = ''
+  try {
+    await api('budget/connect', { method: 'POST', body: JSON.stringify({ appPassword: budgetPassword.value }) })
+    budgetPassword.value = ''
+    await loadBudget()
+    notice.value = 'Budget est connecté.'
+  } catch (e) { error.value = e.message }
+  finally { budgetLoading.value = false }
+}
+async function disconnectBudget() {
+  if (!window.confirm('Déconnecter Budget de Garage ?')) return
+  await api('budget/connect', { method: 'DELETE' })
+  budgetStatus.value = { connected: false }
+  budgetAccounts.value = []
+  budgetCategories.value = []
+  notice.value = 'Budget a été déconnecté.'
+}
 function openModal(type, row = null) {
   modal.value = type
   form.value = row ? { ...row } : {
@@ -80,6 +117,7 @@ function openModal(type, row = null) {
     odometerKm: '', laborCents: 0, partsCents: 0, nextDueDate: '', nextDueKm: '',
     liters: '', unitPrice: '', total: '', fullTank: true, station: '',
     category: 'Autre', amount: '', notes: '', reminderType: 'Entretien', dueDate: '', dueOdometerKm: '',
+    syncBudget: Boolean(budgetStatus.value.connected), budgetAccountId: budgetAccountId.value, budgetCategoryId: budgetCategoryId.value,
   }
   error.value = ''
 }
@@ -103,10 +141,22 @@ async function save() {
       const litersMilli = Math.round(Number(String(f.liters).replace(',', '.')) * 1000)
       const unitPriceCents = toCents(f.unitPrice)
       const totalCents = f.total ? toCents(f.total) : Math.round(litersMilli * unitPriceCents / 1000)
-      await api('fuel', { method: 'POST', body: JSON.stringify({
+      const savedFuel = await api('fuel', { method: 'POST', body: JSON.stringify({
         vehicleId: Number(f.vehicleId), fillDate: f.date, odometerKm: Number(f.odometerKm),
         litersMilli, unitPriceCents, totalCents, fullTank: Boolean(f.fullTank), station: f.station || null, notes: f.notes || null,
       }) })
+      if (f.syncBudget && budgetStatus.value.connected) {
+        try {
+          const vehicle = vehicles.value.find(v => String(v.id) === String(f.vehicleId))
+          const budgetTransaction = await api('budget/transactions', { method: 'POST', body: JSON.stringify({
+            accountId: Number(f.budgetAccountId), categoryId: f.budgetCategoryId ? Number(f.budgetCategoryId) : null,
+            date: f.date, amount: (totalCents / 100).toFixed(2), description: 'Carburant — ' + (vehicle?.name || 'Véhicule'),
+            vendor: f.station || 'Station-service', notes: 'Garage · ' + (vehicle?.name || '') + ' · ' + f.odometerKm + ' km · ' + f.liters + ' L',
+          }) })
+          if (budgetTransaction?.id && savedFuel?.id) await api('fuel/' + savedFuel.id + '/budget', { method: 'POST', body: JSON.stringify({ budgetTransactionId: Number(budgetTransaction.id) }) })
+          notice.value = 'Plein enregistré et dépense créée dans Budget.'
+        } catch (budgetError) { notice.value = 'Plein enregistré dans Garage, mais la création Budget a échoué : ' + budgetError.message }
+      }
     } else if (modal.value === 'expense') {
       await api('expenses', { method: 'POST', body: JSON.stringify({
         vehicleId: Number(f.vehicleId), expenseDate: f.date, category: f.category,
@@ -130,7 +180,7 @@ async function remove(type, id) {
   catch (e) { error.value = e.message }
 }
 function navTo(id) { page.value = id; error.value = ''; notice.value = '' }
-onMounted(refresh)
+onMounted(async () => { await refresh(); await loadBudget() })
 </script>
 
 <template>
@@ -249,7 +299,7 @@ onMounted(refresh)
 
       <section v-else-if="page === 'settings'" class="page-content">
         <div class="page-heading"><div><span class="eyebrow">CONNEXIONS</span><h1>Intégrations</h1><p>Connectez Garage aux applications Nextcloud que vous utilisez déjà.</p></div></div>
-        <section class="integration-card"><div class="integration-head"><span class="integration-logo">B</span><div><h2>Budget — Otherworld</h2><p>Synchronisation des dépenses et des transactions de carburant.</p></div><span class="integration-state">API disponible</span></div><div class="integration-details"><b>Ce qui sera synchronisé</b><ul><li>Import des transactions carburant existantes depuis Budget.</li><li>Création d'une dépense Budget lorsqu'un plein est enregistré dans Garage.</li><li>Association des deux enregistrements pour empêcher les doublons.</li><li>Conservation de la synchronisation bancaire dans Budget (aucun accès bancaire direct depuis Garage).</li></ul></div><p class="integration-note">La connexion API nécessite un mot de passe d'application Nextcloud dédié, qui sera chiffré côté serveur. Aucun mot de passe bancaire ne sera demandé à Garage.</p><button class="primary-button" disabled>Configurer la connexion — prochaine étape</button></section>
+        <section class="integration-card"><div class="integration-head"><span class="integration-logo">B</span><div><h2>Budget — Otherworld</h2><p>Synchronisation des dépenses et des transactions de carburant.</p></div><span :class="['integration-state', budgetStatus.connected ? 'connected' : '']">{{ budgetStatus.connected ? 'Connecté' : 'Non connecté' }}</span></div><div class="integration-details"><b>Ce qui sera synchronisé</b><ul><li>Import des transactions carburant existantes depuis Budget.</li><li>Création d'une dépense Budget lorsqu'un plein est enregistré dans Garage.</li><li>Association des deux enregistrements pour empêcher les doublons.</li><li>Conservation de la synchronisation bancaire dans Budget (aucun accès bancaire direct depuis Garage).</li></ul></div><p class="integration-note">La connexion utilise un mot de passe d'application Nextcloud dédié, chiffré côté serveur. Aucun identifiant bancaire ni accès Enable Banking n'est stocké dans Garage.</p><div v-if="!budgetStatus.connected" class="budget-connect-form"><label>Mot de passe d'application Nextcloud<input v-model="budgetPassword" type="password" autocomplete="new-password" placeholder="xxxx-xxxx-xxxx-xxxx" /></label><button class="primary-button" :disabled="budgetLoading || !budgetPassword" @click="connectBudget">{{ budgetLoading ? 'Vérification…' : 'Connecter Budget' }}</button></div><div v-else class="budget-connected-panel"><p><b>Connexion active.</b> Garage peut lire les comptes et catégories Budget et créer une transaction de dépense lors de l'enregistrement d'un plein.</p><div class="form-grid"><label>Compte utilisé par défaut<select v-model="budgetAccountId"><option v-for="a in budgetAccounts.filter(x => !x.closed && !x.shared)" :key="a.id" :value="String(a.id)">{{ a.name }} · {{ a.currency }}</option></select></label><label>Catégorie carburant<select v-model="budgetCategoryId"><option value="">Sans catégorie</option><option v-for="c in budgetCategories" :key="c.id" :value="String(c.id)">{{ c.name }}</option></select></label></div><button class="secondary-button" @click="disconnectBudget">Déconnecter Budget</button></div></section>
       </section>
 
       <div v-if="loading" class="loading-overlay"><span class="spinner"></span>Chargement de votre garage…</div>
@@ -277,6 +327,7 @@ onMounted(refresh)
               <div class="form-grid"><label>Volume (litres)<input v-model="form.liters" type="number" min="0.001" step="0.001" required></label><label>Prix au litre (€)<input v-model="form.unitPrice" type="number" min="0.001" step="0.001" required></label></div>
               <div class="form-grid"><label>Total payé (€)<input v-model="form.total" type="number" min="0.01" step="0.01" placeholder="Calculé automatiquement"></label><label>Station<input v-model="form.station" placeholder="Station-service"></label></div>
               <label class="check-label"><input v-model="form.fullTank" type="checkbox"> Plein complet</label>
+              <div v-if="budgetStatus.connected" class="budget-sync-box"><label class="check-label"><input v-model="form.syncBudget" type="checkbox"> Créer aussi la dépense dans Budget</label><div v-if="form.syncBudget" class="form-grid"><label>Compte Budget<select v-model="form.budgetAccountId" required><option v-for="a in budgetAccounts.filter(x => !x.closed && !x.shared)" :key="a.id" :value="String(a.id)">{{ a.name }} · {{ a.currency }}</option></select></label><label>Catégorie<select v-model="form.budgetCategoryId"><option value="">Sans catégorie</option><option v-for="c in budgetCategories" :key="c.id" :value="String(c.id)">{{ c.name }}</option></select></label></div></div>
               <label>Notes<textarea v-model="form.notes" rows="2"></textarea></label>
             </template>
             <template v-else-if="modal === 'expense'">
