@@ -23,7 +23,13 @@ final class VehicleMapper extends QBMapper {
             ->orderBy('created_at', 'DESC')
             ->addOrderBy('id', 'DESC');
 
-        return $query->executeQuery()->fetchAllAssociative();
+        $result = $query->executeQuery();
+
+        try {
+            return $result->fetchAllAssociative();
+        } finally {
+            $result->closeCursor();
+        }
     }
 
     /** @return array<string, mixed>|null */
@@ -35,7 +41,13 @@ final class VehicleMapper extends QBMapper {
             ->andWhere($query->expr()->eq('uid', $query->createNamedParameter($uid)))
             ->andWhere($query->expr()->isNull('deleted_at'));
 
-        $row = $query->executeQuery()->fetchAssociative();
-        return $row === false ? null : $row;
+        $result = $query->executeQuery();
+
+        try {
+            $row = $result->fetchAssociative();
+            return $row === false ? null : $row;
+        } finally {
+            $result->closeCursor();
+        }
     }
 }
