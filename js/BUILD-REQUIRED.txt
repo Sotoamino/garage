@@ -1,2 +1,0 @@
-Run npm install && npm run build from the application root to generate garage-main.js here.
-The generated bundle is required by the Nextcloud app page and should be committed with releases.
