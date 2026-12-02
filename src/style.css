@@ -109,3 +109,5 @@
 .budget-connected-panel p { margin:0; color:#a6cbb9; font-size:10px; line-height:1.6; }
 .integration-state.connected { background:#153a2f; color:#6dd5a7; }
 @media (max-width:600px) { .budget-connect-form { grid-template-columns:1fr; }.budget-connect-form .primary-button { width:100%; } }
+
+.import-help { margin:-5px 0 15px; color:#8da1bf; font-size:10px; line-height:1.6; }

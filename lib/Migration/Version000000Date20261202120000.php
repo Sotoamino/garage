@@ -58,7 +58,7 @@ final class Version000000Date20261202120000 extends SimpleMigrationStep {
             'fill_date' => [Types::DATE, ['notnull' => true]],
             'odometer_km' => [Types::INTEGER, ['notnull' => true]],
             'liters_milli' => [Types::INTEGER, ['notnull' => true]],
-            'unit_price_cents' => [Types::INTEGER, ['notnull' => true]],
+            'unit_price_milli' => [Types::INTEGER, ['notnull' => true]],
             'total_cents' => [Types::BIGINT, ['notnull' => true]],
             'full_tank' => [Types::BOOLEAN, ['notnull' => true, 'default' => false]],
             'station' => [Types::STRING, ['notnull' => false, 'length' => 160]],

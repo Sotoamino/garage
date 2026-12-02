@@ -79,13 +79,13 @@ final class GarageDataController extends OCSController {
     }
 
     #[NoAdminRequired]
-    public function createFuel(int $vehicleId, string $fillDate, int $odometerKm, int $litersMilli, int $unitPriceCents, int $totalCents, bool $fullTank = false, ?string $station = null, ?string $notes = null): DataResponse {
-        if ($litersMilli <= 0 || $unitPriceCents <= 0 || $totalCents <= 0 || $odometerKm < 0) {
+    public function createFuel(int $vehicleId, string $fillDate, int $odometerKm, int $litersMilli, int $unitPriceMilli, int $totalCents, bool $fullTank = false, ?string $station = null, ?string $notes = null): DataResponse {
+        if ($litersMilli <= 0 || $unitPriceMilli <= 0 || $totalCents <= 0 || $odometerKm < 0) {
             return new DataResponse(['message' => 'Vérifiez le volume, le prix et le kilométrage.'], Http::STATUS_BAD_REQUEST);
         }
         return $this->createResponse('garage_fuel', $vehicleId, [
             'fill_date' => $fillDate, 'odometer_km' => $odometerKm, 'liters_milli' => $litersMilli,
-            'unit_price_cents' => $unitPriceCents, 'total_cents' => $totalCents,
+            'unit_price_milli' => $unitPriceMilli, 'total_cents' => $totalCents,
             'full_tank' => $fullTank ? 1 : 0, 'station' => $station, 'notes' => $notes,
             'budget_transaction_id' => null,
         ]);
