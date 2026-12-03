@@ -172,7 +172,7 @@ final class GarageDataController extends OCSController {
 
     #[NoAdminRequired]
     public function updateService(int $id, int $vehicleId, string $serviceDate, string $serviceType, string $title, ?int $odometerKm = null, ?string $provider = null, ?string $description = null, int $laborCents = 0, int $partsCents = 0, ?string $nextDueDate = null, ?int $nextDueKm = null): DataResponse {
-        if ($laborCents < 0 || $partsCents < 0 || ($odometerKm !== null && $odometerKm < 0)) return new DataResponse(['message' => 'Vérifiez les montants et le kilométrage.'], Http::STATUS_BAD_REQUEST);
+        if ($laborCents < 0 || $partsCents < 0 || ($odometerKm !== null && $odometerKm < 0) || ($nextDueKm !== null && $nextDueKm < 0)) return new DataResponse(['message' => 'Vérifiez les montants et les kilométrages.'], Http::STATUS_BAD_REQUEST);
         return $this->updateResponse('garage_services', $id, $vehicleId, [
             'service_date' => $serviceDate, 'service_type' => $serviceType, 'title' => $title,
             'odometer_km' => $odometerKm, 'provider' => $provider, 'description' => $description,
@@ -322,8 +322,19 @@ final class GarageDataController extends OCSController {
         foreach ($fields as $key => $value) {
             if (is_string($value) && trim($value) === '') $fields[$key] = null;
         }
-        $validationError = $this->validateFields($table, $fields);
+        $validationError = $this->validateFields($table, $fields) ?? $this->validateDateFields($fields);
         if ($validationError !== null) return new DataResponse(['message' => $validationError], Http::STATUS_BAD_REQUEST);
+        $requiredByTable = [
+            'garage_services' => ['title', 'service_type'],
+            'garage_fuel' => [],
+            'garage_expenses' => ['description', 'category'],
+            'garage_reminders' => ['title', 'reminder_type'],
+        ];
+        foreach ($requiredByTable[$table] ?? [] as $required) {
+            if (!isset($fields[$required]) || trim((string)$fields[$required]) === '') {
+                return new DataResponse(['message' => 'Un champ obligatoire est manquant.'], Http::STATUS_BAD_REQUEST);
+            }
+        }
         if (isset($fields['title']) && $fields['title'] === null) {
             return new DataResponse(['message' => 'Le titre est obligatoire.'], Http::STATUS_BAD_REQUEST);
         }
@@ -353,6 +364,19 @@ final class GarageDataController extends OCSController {
         } finally {
             $result->closeCursor();
         }
+    }
+
+    private function validateDateFields(array $fields): ?string {
+        foreach (['service_date', 'fill_date', 'expense_date', 'due_date', 'next_due_date'] as $field) {
+            if (!array_key_exists($field, $fields) || $fields[$field] === null || $fields[$field] === '') continue;
+            $value = (string)$fields[$field];
+            $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+            $errors = \DateTimeImmutable::getLastErrors();
+            if ($date === false || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0)) || $date->format('Y-m-d') !== $value) {
+                return 'La date ' . $field . ' doit être au format AAAA-MM-JJ et correspondre à une date valide.';
+            }
+        }
+        return null;
     }
 
     private function validateFields(string $table, array $fields): ?string {
