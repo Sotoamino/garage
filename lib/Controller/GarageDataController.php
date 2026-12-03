@@ -267,8 +267,14 @@ final class GarageDataController extends OCSController {
             if (!in_array($key, $allowed[$table], true)) unset($fields[$key]);
             elseif (is_string($value) && trim($value) === '') $fields[$key] = null;
         }
-        foreach (['title','service_type','category','description','reminder_type'] as $required) {
-            if (array_key_exists($required, $fields) && ($fields[$required] === null || trim((string)$fields[$required]) === '')) {
+        $requiredByTable = [
+            'garage_services' => ['title', 'service_type'],
+            'garage_fuel' => [],
+            'garage_expenses' => ['description', 'category'],
+            'garage_reminders' => ['title', 'reminder_type'],
+        ];
+        foreach ($requiredByTable[$table] as $required) {
+            if (!isset($fields[$required]) || trim((string)$fields[$required]) === '') {
                 return new DataResponse(['message' => 'Un champ obligatoire est manquant.'], Http::STATUS_BAD_REQUEST);
             }
         }
