@@ -181,6 +181,7 @@ final class GarageDataController extends OCSController {
     #[NoAdminRequired]
     public function updateReminder(int $id, int $vehicleId, string $title, string $reminderType, ?string $dueDate = null, ?int $dueOdometerKm = null, ?string $notes = null, string $status = 'open'): DataResponse {
         if ($dueDate === null && $dueOdometerKm === null) return new DataResponse(['message' => 'Indiquez une échéance par date ou par kilométrage.'], Http::STATUS_BAD_REQUEST);
+        if ($dueOdometerKm !== null && $dueOdometerKm < 0) return new DataResponse(['message' => 'Le kilométrage d’échéance ne peut pas être négatif.'], Http::STATUS_BAD_REQUEST);
         if (!in_array($status, ['open', 'done'], true)) return new DataResponse(['message' => 'Statut de rappel invalide.'], Http::STATUS_BAD_REQUEST);
         return $this->updateResponse('garage_reminders', $id, $vehicleId, [
             'title' => $title, 'reminder_type' => $reminderType, 'due_date' => $dueDate,
@@ -272,6 +273,15 @@ final class GarageDataController extends OCSController {
             }
         }
         if (isset($fields['description']) && strlen((string)$fields['description']) > 5000) return new DataResponse(['message' => 'La description est trop longue.'], Http::STATUS_BAD_REQUEST);
+        $exists = $this->db->getQueryBuilder();
+        $exists->select('id')->from($table)
+            ->where($exists->expr()->eq('id', $exists->createNamedParameter($id)))
+            ->andWhere($exists->expr()->eq('uid', $exists->createNamedParameter($uid)));
+        $existsResult = $exists->executeQuery();
+        try { $found = $existsResult->fetchOne() !== false; }
+        finally { $existsResult->closeCursor(); }
+        if (!$found) return new DataResponse(['message' => 'Opération introuvable.'], Http::STATUS_NOT_FOUND);
+
         $query = $this->db->getQueryBuilder();
         $query->update($table);
         foreach ($fields as $key => $value) $query->set($key, $query->createNamedParameter($value));
@@ -279,7 +289,7 @@ final class GarageDataController extends OCSController {
             ->set('updated_at', $query->createNamedParameter(time()))
             ->where($query->expr()->eq('id', $query->createNamedParameter($id)))
             ->andWhere($query->expr()->eq('uid', $query->createNamedParameter($uid)));
-        if ($query->executeStatement() < 1) return new DataResponse(['message' => 'Opération introuvable.'], Http::STATUS_NOT_FOUND);
+        $query->executeStatement();
 
         $read = $this->db->getQueryBuilder();
         $read->select('*')->from($table)
