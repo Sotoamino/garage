@@ -26,6 +26,12 @@ La migration initiale crée uniquement garage_vehicles. Elle ne modifie aucune t
 - Pas encore de pagination ni de recherche.
 - L'interface est volontairement réduite au CRUD initial.
 
+## Validation métier 0.10.2
+
+- Les champs obligatoires sont vérifiés côté serveur lors des créations comme des modifications.
+- Les dates de plein, d'entretien, de dépense et d'échéance doivent être des dates calendaires valides au format `AAAA-MM-JJ`.
+- Les montants et kilométrages ne peuvent pas être négatifs, y compris le kilométrage de prochaine révision lors d'une modification.
+
 ## Correctifs 0.10.1
 
 - Le chargement principal récupère également les références documentaires avant de les affecter à l'interface.
