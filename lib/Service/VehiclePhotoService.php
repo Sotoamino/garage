@@ -15,57 +15,88 @@ final class VehiclePhotoService {
 
     /** @return list<array<string, string>> */
     public function search(array $vehicle): array {
-        $parts = array_filter([
-            trim((string)($vehicle['brand'] ?? '')),
-            trim((string)($vehicle['model'] ?? '')),
-            !empty($vehicle['year']) ? (string)$vehicle['year'] : '',
-            'car',
-        ]);
-        if (count($parts) < 2) {
-            throw new RuntimeException('Renseignez au moins la marque et le modèle pour rechercher une photo.');
+        $brand = trim((string)($vehicle['brand'] ?? ''));
+        $model = trim((string)($vehicle['model'] ?? ''));
+        $year = !empty($vehicle['year']) ? (string)$vehicle['year'] : '';
+        if ($brand === '' || $model === '') {
+            throw new RuntimeException('Renseignez la marque et le modèle du véhicule pour obtenir des résultats pertinents.');
         }
 
-        $data = $this->request([
-            'action' => 'query',
-            'generator' => 'search',
-            'gsrsearch' => 'filetype:bitmap ' . implode(' ', $parts),
-            'gsrnamespace' => 6,
-            'gsrlimit' => 12,
-            'prop' => 'imageinfo',
-            'iiprop' => 'url|extmetadata|mime',
-            'iiurlwidth' => 900,
-            'format' => 'json',
-            'formatversion' => 2,
-        ]);
+        // Search the exact make/model first. The generic word "car" previously
+        // polluted results with unrelated racing and classic-car photographs.
+        $phrase = trim($brand . ' ' . $model);
+        $pages = $this->searchPages('filetype:bitmap "' . $phrase . '"');
+        if (count($pages) < 8) {
+            $queries = ['filetype:bitmap ' . $phrase];
+            if ($year !== '') {
+                $queries[] = 'filetype:bitmap "' . $phrase . '" ' . $year;
+            }
+            foreach ($queries as $query) {
+                foreach ($this->searchPages($query) as $page) {
+                    $title = (string)($page['title'] ?? '');
+                    if ($title !== '') $pages[$title] = $page;
+                }
+                if (count($pages) >= 20) break;
+            }
+        }
 
         $results = [];
-        foreach (($data['query']['pages'] ?? []) as $page) {
+        foreach ($pages as $page) {
             $info = $page['imageinfo'][0] ?? null;
-            if (!is_array($info) || !in_array($info['mime'] ?? '', ['image/jpeg', 'image/png', 'image/webp'], true)) {
-                continue;
-            }
+            if (!is_array($info) || !in_array($info['mime'] ?? '', ['image/jpeg', 'image/png', 'image/webp'], true)) continue;
             $meta = $info['extmetadata'] ?? [];
             $thumbnail = (string)($info['thumburl'] ?? $info['url'] ?? '');
             $pageUrl = (string)($info['descriptionurl'] ?? '');
-            if ($thumbnail === '' || $pageUrl === '') {
-                continue;
+            if ($thumbnail === '' || $pageUrl === '') continue;
+            $description = $this->meta($meta, 'ImageDescription');
+            $title = (string)($page['title'] ?? '');
+            $haystack = mb_strtolower($title . ' ' . $description);
+            $score = 0;
+            foreach ([$brand, $model] as $term) {
+                $term = mb_strtolower(trim($term));
+                if ($term !== '' && mb_strpos($haystack, $term) !== false) $score += 10;
             }
-            $license = $this->meta($meta, 'LicenseShortName');
-            if ($license === '') {
-                $license = 'Licence non précisée';
-            }
+            if ($year !== '' && mb_strpos($haystack, $year) !== false) $score += 2;
+            $license = $this->meta($meta, 'LicenseShortName') ?: 'Licence non précisée';
             $results[] = [
-                'title' => (string)($page['title'] ?? ''),
+                'title' => $title,
                 'thumbnailUrl' => $thumbnail,
                 'pageUrl' => $pageUrl,
                 'author' => $this->meta($meta, 'Artist'),
                 'license' => $license,
                 'licenseUrl' => $this->meta($meta, 'LicenseUrl'),
-                'description' => $this->meta($meta, 'ImageDescription'),
+                'description' => $description,
                 'mime' => (string)$info['mime'],
+                '_score' => $score,
             ];
         }
-        return $results;
+        usort($results, static fn(array $a, array $b): int => $b['_score'] <=> $a['_score']);
+        return array_map(static function (array $result): array {
+            unset($result['_score']);
+            return $result;
+        }, array_slice($results, 0, 12));
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    private function searchPages(string $query): array {
+        $data = $this->request([
+            'action' => 'query',
+            'generator' => 'search',
+            'gsrsearch' => $query,
+            'gsrnamespace' => 6,
+            'gsrlimit' => 20,
+            'prop' => 'imageinfo',
+            'iiprop' => 'url|extmetadata|mime',
+            'iiurlwidth' => 1000,
+            'format' => 'json',
+            'formatversion' => 2,
+        ]);
+        $pages = [];
+        foreach (($data['query']['pages'] ?? []) as $page) {
+            $title = (string)($page['title'] ?? '');
+            if ($title !== '') $pages[$title] = $page;
+        }
+        return $pages;
     }
 
     /** @return array<string, string> */

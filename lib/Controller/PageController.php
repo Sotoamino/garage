@@ -7,6 +7,7 @@ namespace OCA\Garage\Controller;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
+use OCP\AppFramework\Http\ContentSecurityPolicy;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\IRequest;
 
@@ -18,6 +19,9 @@ final class PageController extends Controller {
     #[NoAdminRequired]
     #[NoCSRFRequired]
     public function index(): TemplateResponse {
-        return new TemplateResponse($this->appName, 'main');
+        $response = new TemplateResponse($this->appName, 'main');
+        $policy = new ContentSecurityPolicy();
+        $policy->addAllowedImageDomain('https://upload.wikimedia.org');
+        return $response->setContentSecurityPolicy($policy);
     }
 }
