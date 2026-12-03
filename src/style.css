@@ -237,3 +237,5 @@
 .reminder-status.status-soon { border-color:#80612b; background:#352b19; color:#f4cd7b; }
 .reminder-status.status-done { border-color:#236b55; background:#123a31; color:#82e0ba; }
 .reminder-status.status-open { border-color:#34547b; background:#142943; color:#bcd8ff; }
+
+.document-missing { color:#f0a3a3; font-size:10px; white-space:normal; }

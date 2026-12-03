@@ -66,8 +66,21 @@ final class GarageDataController extends OCSController {
             ->orderBy('created_at', 'DESC');
         if ($vehicleId !== null) $query->andWhere($query->expr()->eq('vehicle_id', $query->createNamedParameter($vehicleId)));
         $result = $query->executeQuery();
-        try { return new DataResponse($result->fetchAllAssociative()); }
+        try { $documents = $result->fetchAllAssociative(); }
         finally { $result->closeCursor(); }
+        $userFolder = $this->rootFolder->getUserFolder($uid);
+        foreach ($documents as &$document) {
+            try {
+                $node = $userFolder->getById((int)$document['file_id']);
+                $document['file_available'] = $node instanceof \\OCP\\Files\\File;
+            } catch (\\OCP\\Files\\NotFoundException) {
+                $document['file_available'] = false;
+            } catch (\\Throwable) {
+                $document['file_available'] = false;
+            }
+        }
+        unset($document);
+        return new DataResponse($documents);
     }
 
     #[NoAdminRequired]
