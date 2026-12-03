@@ -15,6 +15,8 @@ Le conteneur Nextcloud n'a pas besoin de Node.js ni de npm : le frontend est com
 
 ## État
 
+La version 0.10.3 indique désormais les références documentaires dont le fichier source n'existe plus dans Nextcloud Files.
+
 La version 0.10.2 renforce les contrôles serveur : champs obligatoires à la création, dates calendaires valides et kilométrage de prochaine révision non négatif lors d'une modification.
 
 La version 0.10.1 corrige le chargement du dossier documentaire et synchronise automatiquement le compteur du véhicule à la hausse lorsqu'un kilométrage plus récent est enregistré sur un plein ou un entretien.

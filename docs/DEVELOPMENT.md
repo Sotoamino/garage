@@ -26,6 +26,11 @@ La migration initiale crée uniquement garage_vehicles. Elle ne modifie aucune t
 - Pas encore de pagination ni de recherche.
 - L'interface est volontairement réduite au CRUD initial.
 
+## Disponibilité des documents 0.10.3
+
+- La liste des documents vérifie la présence du fichier par son identifiant dans l'espace Files de l'utilisateur.
+- L'interface distingue un fichier disponible d'une référence dont le fichier a été supprimé ou déplacé hors de l'espace utilisateur.
+
 ## Validation métier 0.10.2
 
 - Les champs obligatoires sont vérifiés côté serveur lors des créations comme des modifications.

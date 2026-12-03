@@ -72,10 +72,10 @@ final class GarageDataController extends OCSController {
         foreach ($documents as &$document) {
             try {
                 $node = $userFolder->getById((int)$document['file_id']);
-                $document['file_available'] = $node instanceof \\OCP\\Files\\File;
-            } catch (\\OCP\\Files\\NotFoundException) {
+                $document['file_available'] = $node instanceof \OCP\Files\File;
+            } catch (\OCP\Files\NotFoundException) {
                 $document['file_available'] = false;
-            } catch (\\Throwable) {
+            } catch (\Throwable) {
                 $document['file_available'] = false;
             }
         }
