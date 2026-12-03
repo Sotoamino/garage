@@ -104,6 +104,7 @@ final class GarageDataController extends OCSController {
         $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($upload['tmp_name']) ?: 'application/octet-stream';
         $allowed = ['application/pdf','image/jpeg','image/png','image/webp','image/heic','text/plain','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','application/msword','application/vnd.ms-excel'];
         if (!in_array($mime, $allowed, true)) return new DataResponse(['message' => 'Format non autorisé. Utilisez PDF, image, texte ou document bureautique courant.'], Http::STATUS_BAD_REQUEST);
+        $file = null;
         try {
             $userFolder = $this->rootFolder->getUserFolder($uid);
             $garageFolder = $userFolder->nodeExists('Garage') ? $userFolder->get('Garage') : $userFolder->newFolder('Garage');
@@ -134,7 +135,8 @@ final class GarageDataController extends OCSController {
             $id = $insert->getLastInsertId();
             return new DataResponse(['id' => $id, 'vehicle_id' => $vehicleId, 'target_type' => $targetType, 'target_id' => $targetType === 'vehicle' ? null : (int)$targetId, 'label' => $label, 'file_id' => $file->getId(), 'file_path' => $path, 'file_name' => $originalName, 'mime_type' => $mime, 'file_size' => $size, 'created_at' => $now], Http::STATUS_CREATED);
         } catch (\Throwable $e) {
-            return new DataResponse(['message' => 'Impossible d’enregistrer le document dans Nextcloud Files : ' . $e->getMessage()], Http::STATUS_INTERNAL_SERVER_ERROR);
+            if ($file !== null) { try { $file->delete(); } catch (\Throwable) {} }
+            return new DataResponse(['message' => 'Impossible d’enregistrer le document dans Nextcloud Files. Vérifiez les permissions et l’espace disponible.'], Http::STATUS_INTERNAL_SERVER_ERROR);
         }
     }
 
