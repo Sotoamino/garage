@@ -1,60 +1,76 @@
-# Changelog
+# Garage — application Nextcloud
 
-## 0.8.0 - 2026-12-04
+Garage est une application personnelle de gestion de véhicules destinée à Nextcloud.
 
-### Improved
-- Refined the dark interface with clearer hierarchy, stronger contrast, responsive vehicle cards and a prominent edit action on every vehicle.
-- Display the selected vehicle photo on the dashboard and preserve a graceful vehicle fallback when remote images fail.
-- Allow only the official Wikimedia upload domain in the page image Content Security Policy.
-- Search Commons for the exact make/model first, then broaden the search only when needed; remove the generic `car` term that polluted results with unrelated images.
-- Improve photo preview layout, image fit, attribution readability and broken-image feedback.
+## Environnement cible initial
 
-### Notes
-- External Wikimedia image delivery still depends on browser access to `upload.wikimedia.org`.
-- The supplied log's `dirty table reads` entries were emitted during Nextcloud's own `occ upgrade`; the `/appinfo/app.php` deprecation entries identify `admin_notifications`, not Garage.
+- Nextcloud Server 35.x (validation initiale visée : 35.0.2)
+- PHP 8.3 ou supérieur, selon les versions prises en charge par Nextcloud
+- MariaDB via l'abstraction DBAL de Nextcloud
+- Backend : PHP / OCP AppFramework
+- API : OCS v2
+- Frontend : Vue 3 + Vite
 
-## 0.7.0 - 2026-12-02
+Le conteneur Nextcloud n'a pas besoin de Node.js ni de npm : le frontend est compilé depuis un poste de développement.
 
-### Added
-- Search vehicle photos automatically by make, model and year using Wikimedia Commons.
-- Preview candidate images and explicitly select the correct vehicle photo.
-- Store the image URL, source page, title, author and license metadata on the vehicle profile.
-- Display vehicle photos in the fleet cards with attribution and source links.
+## État
 
-### Notes
-- Images are served by Wikimedia Commons; Garage does not copy or rehost the image files.
-- Photo search requires outbound HTTPS access from the Nextcloud server to Wikimedia Commons.
-- PHP syntax, frontend build and runtime API behavior still require validation on the target Nextcloud instance.
+La version 0.8.0 améliore l'ergonomie, la fiche véhicule, l'affichage des photos et la pertinence de la recherche Wikimedia Commons. Les images externes sont autorisées uniquement depuis le domaine officiel `upload.wikimedia.org` via la politique CSP de la page Garage.
 
-## 0.6.0 - 2026-12-02
+La version 0.7.0 ajoute la recherche de photos de véhicules sur Wikimedia Commons, avec choix de l'image, conservation de l'auteur, de la licence et de la page source. La version 0.6.0 apporte un espace de gestion automobile pleine largeur : profils de véhicules, carnet d'entretien, carburant, dépenses, échéances et première intégration à l'API REST de Budget pour créer une dépense à partir d'un plein. Les données Garage restent isolées par UID Nextcloud. Budget conserve la synchronisation bancaire ; Garage ne se connecte jamais directement aux banques.
 
-### Added
-- Full-width dark Garage workspace with persistent left navigation and responsive layout.
-- Vehicle profiles with brand, model, engine, fuel type, VIN, registration, purchase details, current odometer and notes.
-- Maintenance records with service type, provider, odometer, labor/parts costs and next due date or mileage.
-- Fuel log with liters, unit price, total, full-tank flag, station and odometer.
-- Expense ledger and vehicle reminders.
-- Dashboard indicators, recent service history and cost breakdown based on stored records.
-- Budget for Nextcloud REST API connection using a dedicated Nextcloud app password encrypted with Nextcloud's server crypto.
-- Optional creation of a Budget expense when a fuel fill-up is recorded, with the Budget transaction ID linked back to Garage.
+Cette version n'est pas encore certifiée pour la production. Les nouvelles migrations, les requêtes DBAL, l'API Budget et les échanges OCS doivent être testés sur une instance Nextcloud 35 de validation avec sauvegarde vérifiée avant toute installation sur une instance contenant des données importantes.
 
-### Notes
-- Budget retains bank synchronization. Garage does not connect to banks or store banking credentials.
-- Budget integration and all database migrations require runtime validation on a backed-up test instance before production use.
-- Document file picker/attachments, edit flows for service/fuel/expense records, odometer log history and import/matching of existing Budget fuel transactions remain to be completed.
+## Développement frontend
 
-## 0.5.0 - 2026-12-02
+Depuis le dossier de l'application :
 
-### Added
-- Dashboard overview, vehicle search and responsive fleet cards.
-- Nextcloud navigation metadata and app icon.
+    npm install
+    npm run build
 
-## 0.4.0 - 2026-12-02
+Le build produit js/garage-main.js, fichier livré avec l'application. Les dépendances npm et les fichiers temporaires ne doivent pas être copiés dans custom_apps.
 
-### Added
-- Vehicle search, inline editing, responsive layout and improved OCS response handling.
+Pour le développement avec rechargement :
 
-## 0.3.0 - 2026-12-02
+    npm run dev
 
-### Added
-- Initial Nextcloud app, OCS vehicle CRUD, per-user isolation, soft deletion and first vehicle schema migration.
+Le serveur Vite est destiné au développement local uniquement ; la page Nextcloud utilise le bundle compilé.
+
+## Installation sur une instance de test
+
+1. Sauvegarder la base Nextcloud et les fichiers.
+2. Copier le dossier de l'application dans custom_apps/garage.
+3. Vérifier que le dossier appartient à www-data et que les permissions correspondent à celles des autres applications.
+4. Depuis la racine Nextcloud, exécuter :
+
+    sudo -u www-data php occ app:check-code garage
+    sudo -u www-data php occ app:enable garage
+    sudo -u www-data php occ migrations:status garage
+
+5. Ouvrir la page Garage dans Nextcloud et tester la création, la lecture et l'archivage d'un véhicule avec un compte non administrateur.
+
+Ne pas lancer ces commandes sur une instance de production avant validation sur une instance de test et sauvegarde vérifiée.
+
+## Structure
+
+- appinfo/ : métadonnées et routes
+- img/ : icône de navigation Nextcloud
+- lib/AppInfo/ : entrée de l'application
+- lib/Controller/ : page et API OCS
+- lib/Db/ : accès DBAL
+- lib/Migration/ : schéma applicatif
+- lib/Service/ : logique métier
+- src/ : source Vue 3
+- js/ : bundle JavaScript livré
+- templates/ : template Nextcloud
+
+## Principes de données
+
+- Les données métier sont filtrées par UID Nextcloud.
+- Les suppressions de véhicules sont logiques (deleted_at).
+- Les montants seront stockés en centimes et les distances en kilomètres.
+- Les documents seront conservés dans Nextcloud Files et référencés par file_id.
+
+## Licence
+
+AGPL-3.0-or-later.

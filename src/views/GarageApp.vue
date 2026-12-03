@@ -85,6 +85,8 @@ const expenseBreakdown = computed(() => {
 const linkedBudgetIds = computed(() => new Set(fuelEntries.value.map(x => Number(x.budget_transaction_id)).filter(Boolean)))
 const unlinkedBudgetTransactions = computed(() => budgetTransactions.value.filter(t => (!t.account_currency || t.account_currency === 'EUR') && !linkedBudgetIds.value.has(Number(t.id))))
 const vehicleName = id => vehicles.value.find(v => String(v.id) === String(id))?.name || 'Véhicule'
+const recordSearch = ref('')
+const searched = (rows, fields) => filtered(rows).filter(row => !recordSearch.value.trim() || fields.some(field => String(row[field] ?? '').toLocaleLowerCase('fr-FR').includes(recordSearch.value.trim().toLocaleLowerCase('fr-FR'))))
 
 function apiUrl(path) {
   return OC.generateUrl('/ocs/v2.php/apps/garage/api/v1/' + path + (path.includes('?') ? '&' : '?') + 'format=json')
@@ -226,7 +228,19 @@ function openModal(type, row = null) {
   } else {
     form.value = row ? { ...defaults, ...row } : defaults
   }
-  if (type === 'fuel' && row) {
+  if (type === 'service' && row) {
+    form.value = { ...defaults, id: row.id, vehicleId: String(row.vehicle_id), date: row.service_date || '', serviceType: row.service_type || 'Entretien courant', title: row.title || '', odometerKm: row.odometer_km ?? '', provider: row.provider || '', description: row.description || '', labor: (Number(row.labor_cents || 0) / 100).toFixed(2), parts: (Number(row.parts_cents || 0) / 100).toFixed(2), nextDueDate: row.next_due_date || '', nextDueKm: row.next_due_km ?? '' }
+  }
+  if (type === 'fuel' && row && row.vehicle_id) {
+    form.value = { ...defaults, id: row.id, vehicleId: String(row.vehicle_id), date: row.fill_date || '', odometerKm: row.odometer_km ?? '', liters: (Number(row.liters_milli || 0) / 1000).toFixed(3), unitPrice: (Number(row.unit_price_milli || 0) / 1000).toFixed(3), total: (Number(row.total_cents || 0) / 100).toFixed(2), fullTank: Boolean(Number(row.full_tank)), station: row.station || '', notes: row.notes || '', syncBudget: false }
+  }
+  if (type === 'expense' && row) {
+    form.value = { ...defaults, id: row.id, vehicleId: String(row.vehicle_id), date: row.expense_date || '', category: row.category || 'Autre', title: row.description || '', amount: (Number(row.amount_cents || 0) / 100).toFixed(2), notes: row.notes || '' }
+  }
+  if (type === 'reminder' && row) {
+    form.value = { ...defaults, id: row.id, vehicleId: String(row.vehicle_id), title: row.title || '', reminderType: row.reminder_type || 'Entretien', dueDate: row.due_date || '', dueOdometerKm: row.due_odometer_km ?? '', notes: row.notes || '', status: row.status || 'open' }
+  }
+  if (type === 'fuel' && row && !row.vehicle_id) {
     form.value = {
       ...form.value,
       date: row.date || new Date().toISOString().slice(0,10),
@@ -263,20 +277,23 @@ async function save() {
         notice.value = 'Véhicule ajouté.'
       }
     } else if (modal.value === 'service') {
-      await api('services', { method: 'POST', body: JSON.stringify({
+      const payload = {
         vehicleId: Number(f.vehicleId), serviceDate: f.date, serviceType: f.serviceType, title: f.title,
         odometerKm: f.odometerKm ? Number(f.odometerKm) : null, provider: f.provider || null,
         description: f.description || null, laborCents: toCents(f.labor || 0), partsCents: toCents(f.parts || 0),
         nextDueDate: f.nextDueDate || null, nextDueKm: f.nextDueKm ? Number(f.nextDueKm) : null,
-      }) })
+      }
+      await api(f.id ? 'services/' + f.id : 'services', { method: f.id ? 'PUT' : 'POST', body: JSON.stringify(payload) })
+      notice.value = f.id ? 'Entretien modifié.' : 'Entretien enregistré.'
     } else if (modal.value === 'fuel') {
       const litersMilli = Math.round(Number(String(f.liters).replace(',', '.')) * 1000)
       const unitPriceMilli = Math.round(Number(String(f.unitPrice).replace(',', '.')) * 1000)
       const totalCents = f.total ? toCents(f.total) : Math.round(litersMilli * unitPriceMilli / 1000)
-      const savedFuel = await api('fuel', { method: 'POST', body: JSON.stringify({
+      const fuelPayload = {
         vehicleId: Number(f.vehicleId), fillDate: f.date, odometerKm: Number(f.odometerKm),
         litersMilli, unitPriceMilli, totalCents, fullTank: Boolean(f.fullTank), station: f.station || null, notes: f.notes || null,
-      }) })
+      }
+      const savedFuel = await api(f.id ? 'fuel/' + f.id : 'fuel', { method: f.id ? 'PUT' : 'POST', body: JSON.stringify(fuelPayload) })
       if (f.budgetTransactionId) {
         await api('fuel/' + savedFuel.id + '/budget', { method: 'POST', body: JSON.stringify({ budgetTransactionId: Number(f.budgetTransactionId) }) })
         notice.value = 'Plein rapproché avec la transaction Budget existante.'
@@ -293,15 +310,17 @@ async function save() {
         } catch (budgetError) { notice.value = 'Plein enregistré dans Garage, mais la création Budget a échoué : ' + budgetError.message }
       }
     } else if (modal.value === 'expense') {
-      await api('expenses', { method: 'POST', body: JSON.stringify({
+      await api(f.id ? 'expenses/' + f.id : 'expenses', { method: f.id ? 'PUT' : 'POST', body: JSON.stringify({
         vehicleId: Number(f.vehicleId), expenseDate: f.date, category: f.category,
         description: f.title, amountCents: toCents(f.amount), notes: f.notes || null,
       }) })
+      notice.value = f.id ? 'Dépense modifiée.' : 'Dépense enregistrée.'
     } else if (modal.value === 'reminder') {
-      await api('reminders', { method: 'POST', body: JSON.stringify({
+      await api(f.id ? 'reminders/' + f.id : 'reminders', { method: f.id ? 'PUT' : 'POST', body: JSON.stringify({
         vehicleId: Number(f.vehicleId), title: f.title, reminderType: f.reminderType,
-        dueDate: f.dueDate || null, dueOdometerKm: f.dueOdometerKm ? Number(f.dueOdometerKm) : null, notes: f.notes || null,
+        dueDate: f.dueDate || null, dueOdometerKm: f.dueOdometerKm ? Number(f.dueOdometerKm) : null, notes: f.notes || null, status: f.status || 'open',
       }) })
+      notice.value = f.id ? 'Rappel modifié.' : 'Rappel programmé.'
     }
     modal.value = ''
     if (!notice.value) notice.value = 'Enregistrement effectué.'
@@ -309,12 +328,39 @@ async function save() {
   } catch (e) { error.value = e.message || 'Enregistrement impossible.' }
   finally { saving.value = false }
 }
+async function setReminderStatus(row, status) {
+  try {
+    await api('reminders/' + row.id, { method: 'PUT', body: JSON.stringify({
+      vehicleId: Number(row.vehicle_id), title: row.title, reminderType: row.reminder_type,
+      dueDate: row.due_date || null, dueOdometerKm: row.due_odometer_km ? Number(row.due_odometer_km) : null,
+      notes: row.notes || null, status,
+    }) })
+    await refresh()
+    notice.value = status === 'done' ? 'Échéance marquée comme terminée.' : 'Échéance réactivée.'
+  } catch (e) { error.value = e.message }
+}
 async function remove(type, id) {
   if (!window.confirm('Confirmer la suppression de cet élément ?')) return
   try { await api(type + '/' + id, { method: 'DELETE' }); await refresh(); notice.value = 'Élément supprimé.' }
   catch (e) { error.value = e.message }
 }
-function navTo(id) { page.value = id; error.value = ''; notice.value = ''; if (id === 'fuel' && budgetStatus.value.connected) loadBudgetTransactions() }
+function exportCsv() {
+  const rows = [
+    ['Type','Date','Véhicule','Description','Catégorie','Kilométrage','Volume (L)','Prix/L (€)','Montant (€)','Notes'],
+    ...services.value.filter(x => selectedVehicle.value === 'all' || String(x.vehicle_id) === String(selectedVehicle.value)).map(x => ['Entretien',x.service_date,vehicleName(x.vehicle_id),x.title,x.service_type,x.odometer_km || '', '', '',(Number(x.total_cents||0)/100).toFixed(2),x.description || '']),
+    ...fuelEntries.value.filter(x => selectedVehicle.value === 'all' || String(x.vehicle_id) === String(selectedVehicle.value)).map(x => ['Carburant',x.fill_date,vehicleName(x.vehicle_id),x.station || 'Plein','',x.odometer_km,(Number(x.liters_milli||0)/1000).toFixed(3),(Number(x.unit_price_milli||0)/1000).toFixed(3),(Number(x.total_cents||0)/100).toFixed(2),x.notes || '']),
+    ...expenses.value.filter(x => selectedVehicle.value === 'all' || String(x.vehicle_id) === String(selectedVehicle.value)).map(x => ['Dépense',x.expense_date,vehicleName(x.vehicle_id),x.description,x.category,'','','',(Number(x.amount_cents||0)/100).toFixed(2),x.notes || '']),
+    ...reminders.value.filter(x => selectedVehicle.value === 'all' || String(x.vehicle_id) === String(selectedVehicle.value)).map(x => ['Rappel',x.due_date || '',vehicleName(x.vehicle_id),x.title,x.reminder_type,x.due_odometer_km || '','','','',x.notes || '']),
+  ]
+  const csv = '\uFEFF' + rows.map(row => row.map(value => '"' + String(value ?? '').replaceAll('"','""') + '"').join(';')).join('\r\n')
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'garage-export-' + new Date().toISOString().slice(0,10) + '.csv'
+  link.click()
+  URL.revokeObjectURL(url)
+}
+function navTo(id) { recordSearch.value = ''; page.value = id; error.value = ''; notice.value = ''; if (id === 'fuel' && budgetStatus.value.connected) loadBudgetTransactions() }
 onMounted(async () => { await refresh(); await loadBudget() })
 </script>
 
@@ -331,7 +377,7 @@ onMounted(async () => { await refresh(); await loadBudget() })
       </nav>
       <div class="sidebar-bottom">
         <div class="sidebar-user"><span class="user-avatar">L</span><span><b>Mon espace</b><small>Personnel</small></span></div>
-        <span class="sidebar-version">GARAGE · 0.6.0</span>
+        <span class="sidebar-version">GARAGE · 0.8.0</span>
       </div>
     </aside>
 
@@ -342,7 +388,7 @@ onMounted(async () => { await refresh(); await loadBudget() })
           <label class="vehicle-filter"><span>Véhicule</span>
             <select v-model="selectedVehicle"><option value="all">Tout le parc</option><option v-for="v in vehicles" :key="v.id" :value="String(v.id)">{{ v.name }}</option></select>
           </label>
-          <button class="icon-button" @click="refresh" title="Actualiser">↻</button>
+          <button class="icon-button" @click="refresh" title="Actualiser">↻</button><button class="secondary-button export-button" @click="exportCsv" :disabled="loading || !vehicles.length">Exporter CSV</button>
           <button class="top-add" @click="openModal('vehicle')">＋ Ajouter</button>
         </div>
       </header>
@@ -406,13 +452,13 @@ onMounted(async () => { await refresh(); await loadBudget() })
       <section v-else-if="page === 'maintenance'" class="page-content">
         <div class="page-heading"><div><span class="eyebrow">CARNET D'ENTRETIEN</span><h1>Entretiens & réparations</h1><p>Historique des interventions, coûts et prochaines échéances kilométriques.</p></div><button class="primary-button" @click="openModal('service')">＋ Enregistrer un entretien</button></div>
         <div class="metric-grid compact"><article class="metric-card"><span class="metric-icon blue">🔧</span><div><small>INTERVENTIONS</small><strong>{{ filtered(services).length }}</strong><em>enregistrées</em></div></article><article class="metric-card"><span class="metric-icon green">€</span><div><small>COÛT TOTAL</small><strong>{{ money(filtered(services).reduce((a,x)=>a+Number(x.total_cents||0),0)) }}</strong><em>historique visible</em></div></article><article class="metric-card"><span class="metric-icon amber">◷</span><div><small>À PLANIFIER</small><strong>{{ filtered(services).filter(x=>x.next_due_date||x.next_due_km).length }}</strong><em>prochaines échéances</em></div></article></div>
-        <section class="panel"><div class="panel-title"><div><span class="eyebrow">JOURNAL TECHNIQUE</span><h2>Historique des interventions</h2></div></div><div v-if="filtered(services).length" class="data-table-wrap"><table class="data-table"><thead><tr><th>DATE</th><th>VÉHICULE / OPÉRATION</th><th>KILOMÉTRAGE</th><th>PRESTATAIRE</th><th>PROCHAIN ENTRETIEN</th><th>COÛT</th><th></th></tr></thead><tbody><tr v-for="s in filtered(services)" :key="s.id"><td>{{ dateLabel(s.service_date) }}</td><td><b>{{ s.title }}</b><small>{{ s.service_type }} · {{ vehicleName(s.vehicle_id) }}</small></td><td>{{ s.odometer_km ? Number(s.odometer_km).toLocaleString('fr-FR') + ' km' : '—' }}</td><td>{{ s.provider || '—' }}</td><td>{{ s.next_due_km ? Number(s.next_due_km).toLocaleString('fr-FR') + ' km' : dateLabel(s.next_due_date) }}</td><td class="amount">{{ money(s.total_cents) }}</td><td><button class="row-delete" @click="remove('services',s.id)">×</button></td></tr></tbody></table></div><div v-else class="panel-empty">Aucune intervention enregistrée.<button class="subtle-button" @click="openModal('service')">＋ Ajouter la première intervention</button></div></section>
+        <section class="panel"><div class="panel-title"><div><span class="eyebrow">JOURNAL TECHNIQUE</span><h2>Historique des interventions</h2></div><input v-model="recordSearch" class="table-search" placeholder="Rechercher une intervention…"></div><div v-if="searched(services,['title','service_type','provider','description']).length" class="data-table-wrap"><table class="data-table"><thead><tr><th>DATE</th><th>VÉHICULE / OPÉRATION</th><th>KILOMÉTRAGE</th><th>PRESTATAIRE</th><th>PROCHAIN ENTRETIEN</th><th>COÛT</th><th></th></tr></thead><tbody><tr v-for="s in searched(services,['title','service_type','provider','description'])" :key="s.id"><td>{{ dateLabel(s.service_date) }}</td><td><b>{{ s.title }}</b><small>{{ s.service_type }} · {{ vehicleName(s.vehicle_id) }}</small></td><td>{{ s.odometer_km ? Number(s.odometer_km).toLocaleString('fr-FR') + ' km' : '—' }}</td><td>{{ s.provider || '—' }}</td><td>{{ s.next_due_km ? Number(s.next_due_km).toLocaleString('fr-FR') + ' km' : dateLabel(s.next_due_date) }}</td><td class="amount">{{ money(s.total_cents) }}</td><td class="row-actions"><button class="row-edit" @click="openModal('service',s)" title="Modifier">✎</button><button class="row-delete" @click="remove('services',s.id)" title="Supprimer">×</button></td></tr></tbody></table></div><div v-else class="panel-empty">Aucune intervention enregistrée.<button class="subtle-button" @click="openModal('service')">＋ Ajouter la première intervention</button></div></section>
       </section>
 
       <section v-else-if="page === 'fuel'" class="page-content">
         <div class="page-heading"><div><span class="eyebrow">SUIVI DE CONSOMMATION</span><h1>Carburant</h1><p>Historique des pleins, prix au litre et consommation moyenne.</p></div><button class="primary-button" @click="openModal('fuel')">＋ Enregistrer un plein</button></div>
         <div class="metric-grid compact"><article class="metric-card"><span class="metric-icon violet">⛽</span><div><small>VOLUME ENREGISTRÉ</small><strong>{{ (filtered(fuelEntries).reduce((a,x)=>a+Number(x.liters_milli||0),0)/1000).toLocaleString('fr-FR',{maximumFractionDigits:1}) }} L</strong><em>tous les pleins</em></div></article><article class="metric-card"><span class="metric-icon green">€</span><div><small>DÉPENSE CARBURANT</small><strong>{{ money(filtered(fuelEntries).reduce((a,x)=>a+Number(x.total_cents||0),0)) }}</strong><em>historique enregistré</em></div></article><article class="metric-card"><span class="metric-icon blue">◷</span><div><small>NOMBRE DE PLEINS</small><strong>{{ filtered(fuelEntries).length }}</strong><em>enregistrés</em></div></article><article class="metric-card"><span class="metric-icon green">↗</span><div><small>CONSOMMATION MOYENNE</small><strong>{{ averageConsumption === null ? '—' : averageConsumption.toFixed(1).replace('.',',') + ' L' }}</strong><em>{{ averageConsumption === null ? 'Deux pleins complets requis' : 'aux 100 kilomètres' }}</em></div></article></div>
-        <section class="panel"><div class="panel-title"><div><span class="eyebrow">CARNET DE CARBURANT</span><h2>Historique des pleins</h2></div><button v-if="budgetStatus.connected" class="text-link" @click="loadBudgetTransactions">Récupérer les dépenses Budget ↻</button><span v-else class="budget-badge">Budget compatible</span></div><div v-if="filtered(fuelEntries).length" class="data-table-wrap"><table class="data-table"><thead><tr><th>DATE</th><th>VÉHICULE</th><th>KILOMÉTRAGE</th><th>VOLUME</th><th>PRIX / L</th><th>STATION</th><th>TOTAL</th></tr></thead><tbody><tr v-for="f in filtered(fuelEntries)" :key="f.id"><td>{{ dateLabel(f.fill_date) }}</td><td>{{ vehicleName(f.vehicle_id) }}</td><td>{{ Number(f.odometer_km).toLocaleString('fr-FR') }} km</td><td>{{ (Number(f.liters_milli)/1000).toFixed(2).replace('.',',') }} L</td><td>{{ (Number(f.unit_price_milli)/1000).toLocaleString('fr-FR',{style:'currency',currency:'EUR'}) }}</td><td>{{ f.station || '—' }}</td><td class="amount">{{ money(f.total_cents) }}</td></tr></tbody></table></div><div v-else class="panel-empty">Aucun plein enregistré. Ajoutez vos pleins pour calculer la consommation et le coût au kilomètre.<button class="subtle-button" @click="openModal('fuel')">＋ Enregistrer un plein</button></div></section>
+        <section class="panel"><div class="panel-title"><div><span class="eyebrow">CARNET DE CARBURANT</span><h2>Historique des pleins</h2></div><input v-model="recordSearch" class="table-search" placeholder="Rechercher un plein…"><button v-if="budgetStatus.connected" class="text-link" @click="loadBudgetTransactions">Récupérer les dépenses Budget ↻</button><span v-else class="budget-badge">Budget compatible</span></div><div v-if="searched(fuelEntries,['station','notes']).length" class="data-table-wrap"><table class="data-table"><thead><tr><th>DATE</th><th>VÉHICULE</th><th>KILOMÉTRAGE</th><th>VOLUME</th><th>PRIX / L</th><th>STATION</th><th>TOTAL</th></tr></thead><tbody><tr v-for="f in searched(fuelEntries,['station','notes'])" :key="f.id"><td>{{ dateLabel(f.fill_date) }}</td><td>{{ vehicleName(f.vehicle_id) }}</td><td>{{ Number(f.odometer_km).toLocaleString('fr-FR') }} km</td><td>{{ (Number(f.liters_milli)/1000).toFixed(2).replace('.',',') }} L</td><td>{{ (Number(f.unit_price_milli)/1000).toLocaleString('fr-FR',{style:'currency',currency:'EUR'}) }}</td><td>{{ f.station || '—' }}</td><td class="amount">{{ money(f.total_cents) }}</td><td class="row-actions"><button class="row-edit" @click="openModal('fuel',f)" title="Modifier">✎</button><button class="row-delete" @click="remove('fuel',f.id)" title="Supprimer">×</button></td></tr></tbody></table></div><div v-else class="panel-empty">Aucun plein enregistré. Ajoutez vos pleins pour calculer la consommation et le coût au kilomètre.<button class="subtle-button" @click="openModal('fuel')">＋ Enregistrer un plein</button></div></section>
         <section v-if="budgetStatus.connected" class="panel budget-import-panel"><div class="panel-title"><div><span class="eyebrow">RAPPROCHEMENT BANCAIRE</span><h2>Transactions carburant dans Budget</h2></div><span class="budget-badge">{{ unlinkedBudgetTransactions.length }} à rapprocher</span></div><p class="import-help">Les paiements importés par Budget restent dans Budget. Associez-les ici à un plein pour compléter les litres et le kilométrage sans créer une seconde dépense.</p><div v-if="budgetTransactionsLoading" class="panel-empty">Lecture des transactions Budget…</div><div v-else-if="unlinkedBudgetTransactions.length" class="data-table-wrap"><table class="data-table"><thead><tr><th>DATE</th><th>LIBELLÉ</th><th>COMPTE</th><th>MONTANT</th><th></th></tr></thead><tbody><tr v-for="t in unlinkedBudgetTransactions" :key="t.id"><td>{{ dateLabel(t.date) }}</td><td><b>{{ t.description }}</b><small>{{ t.vendor || '' }}</small></td><td>{{ t.account_name || 'Budget' }}</td><td class="amount">{{ Number(t.amount).toLocaleString('fr-FR',{style:'currency',currency:t.account_currency || 'EUR'}) }}</td><td><button class="subtle-button" @click="openModal('fuel',t)">Compléter le plein →</button></td></tr></tbody></table></div><div v-else class="panel-empty">Aucune transaction à rapprocher. Cliquez sur « Récupérer les dépenses Budget » pour actualiser.</div></section>
         <section class="integration-callout"><span class="integration-logo">B</span><div><b>Synchronisation avec Budget</b><p>Récupérez les paiements carte déjà importés par Budget et associez-les à vos pleins pour éviter les doubles saisies.</p></div><button class="subtle-button" @click="navTo('settings')">Configurer →</button></section>
       </section>
@@ -420,12 +466,12 @@ onMounted(async () => { await refresh(); await loadBudget() })
       <section v-else-if="page === 'expenses'" class="page-content">
         <div class="page-heading"><div><span class="eyebrow">PILOTAGE FINANCIER</span><h1>Dépenses automobiles</h1><p>Suivez le coût réel de possession et d'utilisation de chaque véhicule.</p></div><button class="primary-button" @click="openModal('expense')">＋ Ajouter une dépense</button></div>
         <div class="metric-grid compact"><article class="metric-card"><span class="metric-icon green">€</span><div><small>TOTAL ENREGISTRÉ</small><strong>{{ money(filtered(expenses).reduce((a,x)=>a+Number(x.amount_cents||0),0)) }}</strong><em>hors carburant</em></div></article><article class="metric-card"><span class="metric-icon blue">▤</span><div><small>OPÉRATIONS</small><strong>{{ filtered(expenses).length }}</strong><em>enregistrées</em></div></article><article class="metric-card"><span class="metric-icon amber">🚘</span><div><small>VÉHICULES CONCERNÉS</small><strong>{{ new Set(filtered(expenses).map(x=>x.vehicle_id)).size }}</strong><em>avec dépenses</em></div></article></div>
-        <section class="panel"><div class="panel-title"><div><span class="eyebrow">REGISTRE FINANCIER</span><h2>Mes dépenses</h2></div></div><div v-if="filtered(expenses).length" class="data-table-wrap"><table class="data-table"><thead><tr><th>DATE</th><th>DESCRIPTION</th><th>CATÉGORIE</th><th>VÉHICULE</th><th>MONTANT</th><th></th></tr></thead><tbody><tr v-for="e in filtered(expenses)" :key="e.id"><td>{{ dateLabel(e.expense_date) }}</td><td><b>{{ e.description }}</b></td><td><span class="category-chip">{{ e.category }}</span></td><td>{{ vehicleName(e.vehicle_id) }}</td><td class="amount">{{ money(e.amount_cents) }}</td><td><button class="row-delete" @click="remove('expenses',e.id)">×</button></td></tr></tbody></table></div><div v-else class="panel-empty">Aucune dépense enregistrée.<button class="subtle-button" @click="openModal('expense')">＋ Ajouter une dépense</button></div></section>
+        <section class="panel"><div class="panel-title"><div><span class="eyebrow">REGISTRE FINANCIER</span><h2>Mes dépenses</h2></div><input v-model="recordSearch" class="table-search" placeholder="Rechercher une dépense…"></div><div v-if="searched(expenses,['description','category','notes']).length" class="data-table-wrap"><table class="data-table"><thead><tr><th>DATE</th><th>DESCRIPTION</th><th>CATÉGORIE</th><th>VÉHICULE</th><th>MONTANT</th><th></th></tr></thead><tbody><tr v-for="e in searched(expenses,['description','category','notes'])" :key="e.id"><td>{{ dateLabel(e.expense_date) }}</td><td><b>{{ e.description }}</b></td><td><span class="category-chip">{{ e.category }}</span></td><td>{{ vehicleName(e.vehicle_id) }}</td><td class="amount">{{ money(e.amount_cents) }}</td><td class="row-actions"><button class="row-edit" @click="openModal('expense',e)" title="Modifier">✎</button><button class="row-delete" @click="remove('expenses',e.id)" title="Supprimer">×</button></td></tr></tbody></table></div><div v-else class="panel-empty">Aucune dépense enregistrée.<button class="subtle-button" @click="openModal('expense')">＋ Ajouter une dépense</button></div></section>
       </section>
 
       <section v-else-if="page === 'reminders'" class="page-content">
         <div class="page-heading"><div><span class="eyebrow">PLANIFICATION</span><h1>Échéances & rappels</h1><p>Ne ratez plus un entretien, un contrôle technique ou une échéance administrative.</p></div><button class="primary-button" @click="openModal('reminder')">＋ Programmer un rappel</button></div>
-        <section class="panel"><div class="panel-title"><div><span class="eyebrow">AGENDA AUTOMOBILE</span><h2>Échéances programmées</h2></div></div><div v-if="filtered(reminders).length" class="reminder-list large"><div v-for="r in filtered(reminders)" :key="r.id" class="reminder-row"><span class="reminder-symbol">◷</span><div class="reminder-copy"><b>{{ r.title }}</b><small>{{ r.reminder_type }} · {{ vehicleName(r.vehicle_id) }}</small></div><span class="reminder-date">{{ r.due_odometer_km ? Number(r.due_odometer_km).toLocaleString('fr-FR') + ' km' : dateLabel(r.due_date) }}</span><span class="reminder-status">{{ r.status }}</span><button class="row-delete" @click="remove('reminders',r.id)">×</button></div></div><div v-else class="panel-empty">Aucun rappel programmé.<button class="subtle-button" @click="openModal('reminder')">＋ Programmer une échéance</button></div></section>
+        <section class="panel"><div class="panel-title"><div><span class="eyebrow">AGENDA AUTOMOBILE</span><h2>Échéances programmées</h2></div><input v-model="recordSearch" class="table-search" placeholder="Rechercher un rappel…"></div><div v-if="searched(reminders,['title','reminder_type','notes']).length" class="reminder-list large"><div v-for="r in searched(reminders,['title','reminder_type','notes'])" :key="r.id" class="reminder-row"><span class="reminder-symbol">◷</span><div class="reminder-copy"><b>{{ r.title }}</b><small>{{ r.reminder_type }} · {{ vehicleName(r.vehicle_id) }}</small></div><span class="reminder-date">{{ r.due_odometer_km ? Number(r.due_odometer_km).toLocaleString('fr-FR') + ' km' : dateLabel(r.due_date) }}</span><span :class="['reminder-status', r.status === 'done' ? 'is-done' : '']">{{ r.status === 'done' ? 'Terminé' : 'À faire' }}</span><button class="row-edit" @click="openModal('reminder',r)" title="Modifier">✎</button><button class="subtle-button reminder-complete" @click="setReminderStatus(r, r.status === 'done' ? 'open' : 'done')">{{ r.status === 'done' ? 'Réactiver' : 'Terminer' }}</button><button class="row-delete" @click="remove('reminders',r.id)">×</button></div></div><div v-else class="panel-empty">Aucun rappel programmé.<button class="subtle-button" @click="openModal('reminder')">＋ Programmer une échéance</button></div></section>
       </section>
 
       <section v-else-if="page === 'statistics'" class="page-content">
@@ -508,7 +554,7 @@ onMounted(async () => { await refresh(); await loadBudget() })
             </template>
           </template>
           <p v-if="error" class="form-error">{{ error }}</p>
-          <footer><button type="button" class="secondary-button" @click="closeModal">{{ modal === 'photo' ? 'Fermer' : 'Annuler' }}</button><button v-if="modal !== 'photo'" type="submit" class="primary-button" :disabled="saving">{{ saving ? 'Enregistrement…' : 'Enregistrer' }}</button></footer>
+          <footer><button type="button" class="secondary-button" @click="closeModal">{{ modal === 'photo' ? 'Fermer' : 'Annuler' }}</button><button v-if="modal !== 'photo'" type="submit" class="primary-button" :disabled="saving">{{ saving ? 'Enregistrement…' : (form.id ? 'Enregistrer les modifications' : 'Enregistrer') }}</button></footer>
         </form>
       </section>
     </div>

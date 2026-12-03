@@ -71,6 +71,17 @@ final class GarageDataController extends OCSController {
     }
 
     #[NoAdminRequired]
+    public function updateService(int $id, int $vehicleId, string $serviceDate, string $serviceType, string $title, ?int $odometerKm = null, ?string $provider = null, ?string $description = null, int $laborCents = 0, int $partsCents = 0, ?string $nextDueDate = null, ?int $nextDueKm = null): DataResponse {
+        if ($laborCents < 0 || $partsCents < 0 || ($odometerKm !== null && $odometerKm < 0)) return new DataResponse(['message' => 'Vérifiez les montants et le kilométrage.'], Http::STATUS_BAD_REQUEST);
+        return $this->updateResponse('garage_services', $id, $vehicleId, [
+            'service_date' => $serviceDate, 'service_type' => $serviceType, 'title' => $title,
+            'odometer_km' => $odometerKm, 'provider' => $provider, 'description' => $description,
+            'labor_cents' => $laborCents, 'parts_cents' => $partsCents, 'total_cents' => $laborCents + $partsCents,
+            'next_due_date' => $nextDueDate, 'next_due_km' => $nextDueKm,
+        ]);
+    }
+
+    #[NoAdminRequired]
     public function deleteService(int $id): DataResponse {
         return $this->deleteResponse('garage_services', $id);
     }
@@ -90,6 +101,16 @@ final class GarageDataController extends OCSController {
             'unit_price_milli' => $unitPriceMilli, 'total_cents' => $totalCents,
             'full_tank' => $fullTank ? 1 : 0, 'station' => $station, 'notes' => $notes,
             'budget_transaction_id' => null,
+        ]);
+    }
+
+    #[NoAdminRequired]
+    public function updateFuel(int $id, int $vehicleId, string $fillDate, int $odometerKm, int $litersMilli, int $unitPriceMilli, int $totalCents, bool $fullTank = false, ?string $station = null, ?string $notes = null): DataResponse {
+        if ($litersMilli <= 0 || $unitPriceMilli <= 0 || $totalCents <= 0 || $odometerKm < 0) return new DataResponse(['message' => 'Vérifiez le volume, le prix et le kilométrage.'], Http::STATUS_BAD_REQUEST);
+        return $this->updateResponse('garage_fuel', $id, $vehicleId, [
+            'fill_date' => $fillDate, 'odometer_km' => $odometerKm, 'liters_milli' => $litersMilli,
+            'unit_price_milli' => $unitPriceMilli, 'total_cents' => $totalCents,
+            'full_tank' => $fullTank ? 1 : 0, 'station' => $station, 'notes' => $notes,
         ]);
     }
 
@@ -128,6 +149,15 @@ final class GarageDataController extends OCSController {
     }
 
     #[NoAdminRequired]
+    public function updateExpense(int $id, int $vehicleId, string $expenseDate, string $category, string $description, int $amountCents, ?string $notes = null): DataResponse {
+        if ($amountCents <= 0) return new DataResponse(['message' => 'Le montant doit être supérieur à zéro.'], Http::STATUS_BAD_REQUEST);
+        return $this->updateResponse('garage_expenses', $id, $vehicleId, [
+            'expense_date' => $expenseDate, 'category' => $category, 'description' => $description,
+            'amount_cents' => $amountCents, 'notes' => $notes,
+        ]);
+    }
+
+    #[NoAdminRequired]
     public function deleteExpense(int $id): DataResponse {
         return $this->deleteResponse('garage_expenses', $id);
     }
@@ -145,6 +175,16 @@ final class GarageDataController extends OCSController {
         return $this->createResponse('garage_reminders', $vehicleId, [
             'title' => $title, 'reminder_type' => $reminderType, 'due_date' => $dueDate,
             'due_odometer_km' => $dueOdometerKm, 'status' => 'open', 'notes' => $notes,
+        ]);
+    }
+
+    #[NoAdminRequired]
+    public function updateReminder(int $id, int $vehicleId, string $title, string $reminderType, ?string $dueDate = null, ?int $dueOdometerKm = null, ?string $notes = null, string $status = 'open'): DataResponse {
+        if ($dueDate === null && $dueOdometerKm === null) return new DataResponse(['message' => 'Indiquez une échéance par date ou par kilométrage.'], Http::STATUS_BAD_REQUEST);
+        if (!in_array($status, ['open', 'done'], true)) return new DataResponse(['message' => 'Statut de rappel invalide.'], Http::STATUS_BAD_REQUEST);
+        return $this->updateResponse('garage_reminders', $id, $vehicleId, [
+            'title' => $title, 'reminder_type' => $reminderType, 'due_date' => $dueDate,
+            'due_odometer_km' => $dueOdometerKm, 'notes' => $notes, 'status' => $status,
         ]);
     }
 
@@ -208,6 +248,46 @@ final class GarageDataController extends OCSController {
         } finally {
             $result->closeCursor();
         }
+    }
+
+    private function updateResponse(string $table, int $id, int $vehicleId, array $fields): DataResponse {
+        $uid = $this->uid();
+        if ($uid === null) return $this->unauthorized();
+        if (!$this->ownsVehicle($uid, $vehicleId)) return new DataResponse(['message' => 'Véhicule introuvable.'], Http::STATUS_NOT_FOUND);
+
+        $allowed = [
+            'garage_services' => ['service_date','service_type','title','odometer_km','provider','description','labor_cents','parts_cents','total_cents','next_due_date','next_due_km'],
+            'garage_fuel' => ['fill_date','odometer_km','liters_milli','unit_price_milli','total_cents','full_tank','station','notes'],
+            'garage_expenses' => ['expense_date','category','description','amount_cents','notes'],
+            'garage_reminders' => ['title','reminder_type','due_date','due_odometer_km','notes','status'],
+        ];
+        if (!isset($allowed[$table])) return new DataResponse(['message' => 'Type d’opération invalide.'], Http::STATUS_BAD_REQUEST);
+        foreach ($fields as $key => $value) {
+            if (!in_array($key, $allowed[$table], true)) unset($fields[$key]);
+            elseif (is_string($value) && trim($value) === '') $fields[$key] = null;
+        }
+        foreach (['title','service_type','category','description','reminder_type'] as $required) {
+            if (array_key_exists($required, $fields) && ($fields[$required] === null || trim((string)$fields[$required]) === '')) {
+                return new DataResponse(['message' => 'Un champ obligatoire est manquant.'], Http::STATUS_BAD_REQUEST);
+            }
+        }
+        if (isset($fields['description']) && strlen((string)$fields['description']) > 5000) return new DataResponse(['message' => 'La description est trop longue.'], Http::STATUS_BAD_REQUEST);
+        $query = $this->db->getQueryBuilder();
+        $query->update($table);
+        foreach ($fields as $key => $value) $query->set($key, $query->createNamedParameter($value));
+        $query->set('vehicle_id', $query->createNamedParameter($vehicleId))
+            ->set('updated_at', $query->createNamedParameter(time()))
+            ->where($query->expr()->eq('id', $query->createNamedParameter($id)))
+            ->andWhere($query->expr()->eq('uid', $query->createNamedParameter($uid)));
+        if ($query->executeStatement() < 1) return new DataResponse(['message' => 'Opération introuvable.'], Http::STATUS_NOT_FOUND);
+
+        $read = $this->db->getQueryBuilder();
+        $read->select('*')->from($table)
+            ->where($read->expr()->eq('id', $read->createNamedParameter($id)))
+            ->andWhere($read->expr()->eq('uid', $read->createNamedParameter($uid)));
+        $result = $read->executeQuery();
+        try { return new DataResponse($result->fetchAssociative() ?: ['id' => $id]); }
+        finally { $result->closeCursor(); }
     }
 
     private function deleteResponse(string $table, int $id): DataResponse {
