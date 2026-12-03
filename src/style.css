@@ -232,3 +232,8 @@
 .annual-trend-row strong { font-variant-numeric:tabular-nums; }
 .annual-trend-row .stats-track span { display:block; height:100%; border-radius:99px; background:linear-gradient(90deg,#327bd5,#69aaff); }
 @media(max-width:680px) { .document-upload-grid { grid-template-columns:1fr; }.document-row { flex-wrap:wrap; }.document-row-copy { flex-basis:calc(100% - 60px); }.document-row a { margin-left:55px; } }
+
+.reminder-status.status-late { border-color:#87404a; background:#3a1c25; color:#ff9da7; }
+.reminder-status.status-soon { border-color:#80612b; background:#352b19; color:#f4cd7b; }
+.reminder-status.status-done { border-color:#236b55; background:#123a31; color:#82e0ba; }
+.reminder-status.status-open { border-color:#34547b; background:#142943; color:#bcd8ff; }
