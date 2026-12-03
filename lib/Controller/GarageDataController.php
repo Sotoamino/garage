@@ -61,6 +61,7 @@ final class GarageDataController extends OCSController {
 
     #[NoAdminRequired]
     public function createService(int $vehicleId, string $serviceDate, string $serviceType, string $title, ?int $odometerKm = null, ?string $provider = null, ?string $description = null, int $laborCents = 0, int $partsCents = 0, ?string $nextDueDate = null, ?int $nextDueKm = null): DataResponse {
+        if ($laborCents < 0 || $partsCents < 0 || ($odometerKm !== null && $odometerKm < 0) || ($nextDueKm !== null && $nextDueKm < 0)) return new DataResponse(['message' => 'Vérifiez les montants et les kilométrages.'], Http::STATUS_BAD_REQUEST);
         return $this->createResponse('garage_services', $vehicleId, [
             'service_date' => $serviceDate, 'service_type' => $serviceType, 'title' => $title,
             'odometer_km' => $odometerKm, 'provider' => $provider, 'description' => $description,
@@ -169,6 +170,7 @@ final class GarageDataController extends OCSController {
 
     #[NoAdminRequired]
     public function createReminder(int $vehicleId, string $title, string $reminderType, ?string $dueDate = null, ?int $dueOdometerKm = null, ?string $notes = null): DataResponse {
+        if ($dueOdometerKm !== null && $dueOdometerKm < 0) return new DataResponse(['message' => 'Le kilométrage d’échéance ne peut pas être négatif.'], Http::STATUS_BAD_REQUEST);
         if ($dueDate === null && $dueOdometerKm === null) {
             return new DataResponse(['message' => 'Indiquez une échéance par date ou par kilométrage.'], Http::STATUS_BAD_REQUEST);
         }
@@ -221,6 +223,8 @@ final class GarageDataController extends OCSController {
         foreach ($fields as $key => $value) {
             if (is_string($value) && trim($value) === '') $fields[$key] = null;
         }
+        $validationError = $this->validateFields($table, $fields);
+        if ($validationError !== null) return new DataResponse(['message' => $validationError], Http::STATUS_BAD_REQUEST);
         if (isset($fields['title']) && $fields['title'] === null) {
             return new DataResponse(['message' => 'Le titre est obligatoire.'], Http::STATUS_BAD_REQUEST);
         }
@@ -251,6 +255,21 @@ final class GarageDataController extends OCSController {
         }
     }
 
+    private function validateFields(string $table, array $fields): ?string {
+        $limits = [
+            'garage_services' => ['service_type' => 64, 'title' => 160, 'provider' => 160, 'description' => 5000],
+            'garage_fuel' => ['station' => 160, 'notes' => 5000],
+            'garage_expenses' => ['category' => 64, 'description' => 180, 'notes' => 5000],
+            'garage_reminders' => ['title' => 160, 'reminder_type' => 64, 'notes' => 5000],
+        ];
+        foreach ($limits[$table] ?? [] as $field => $limit) {
+            if (isset($fields[$field]) && mb_strlen((string)$fields[$field]) > $limit) {
+                return 'Le champ ' . $field . ' dépasse la longueur maximale autorisée (' . $limit . ').';
+            }
+        }
+        return null;
+    }
+
     private function updateResponse(string $table, int $id, int $vehicleId, array $fields): DataResponse {
         $uid = $this->uid();
         if ($uid === null) return $this->unauthorized();
@@ -267,6 +286,8 @@ final class GarageDataController extends OCSController {
             if (!in_array($key, $allowed[$table], true)) unset($fields[$key]);
             elseif (is_string($value) && trim($value) === '') $fields[$key] = null;
         }
+        $validationError = $this->validateFields($table, $fields);
+        if ($validationError !== null) return new DataResponse(['message' => $validationError], Http::STATUS_BAD_REQUEST);
         $requiredByTable = [
             'garage_services' => ['title', 'service_type'],
             'garage_fuel' => [],

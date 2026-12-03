@@ -25,3 +25,9 @@ La migration initiale crée uniquement garage_vehicles. Elle ne modifie aucune t
 - Pas de gestion des catégories, types ou photos de véhicules.
 - Pas encore de pagination ni de recherche.
 - L'interface est volontairement réduite au CRUD initial.
+
+## Outils de productivité 0.9.0
+
+- Les registres proposent une recherche textuelle côté interface.
+- L'export CSV regroupe les entretiens, pleins, dépenses et rappels du parc ou du véhicule sélectionné. Le fichier est encodé en UTF-8 avec BOM et séparateur point-virgule pour une ouverture simple dans les tableurs français.
+- Les mises à jour métier vérifient l'UID propriétaire et l'appartenance du véhicule avant toute écriture. Les champs texte sont limités côté serveur selon les tailles des colonnes DB.
