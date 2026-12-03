@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.0 - 2026-12-04
+
+### Improved
+- Refined the dark interface with clearer hierarchy, stronger contrast, responsive vehicle cards and a prominent edit action on every vehicle.
+- Display the selected vehicle photo on the dashboard and preserve a graceful vehicle fallback when remote images fail.
+- Allow only the official Wikimedia upload domain in the page image Content Security Policy.
+- Search Commons for the exact make/model first, then broaden the search only when needed; remove the generic `car` term that polluted results with unrelated images.
+- Improve photo preview layout, image fit, attribution readability and broken-image feedback.
+
+### Notes
+- External Wikimedia image delivery still depends on browser access to `upload.wikimedia.org`.
+- The supplied log's `dirty table reads` entries were emitted during Nextcloud's own `occ upgrade`; the `/appinfo/app.php` deprecation entries identify `admin_notifications`, not Garage.
+
 ## 0.7.0 - 2026-12-02
 
 ### Added
