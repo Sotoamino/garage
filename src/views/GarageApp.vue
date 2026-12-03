@@ -158,8 +158,8 @@ async function refresh() {
   loading.value = true
   error.value = ''
   try {
-    const [data, s, f, e, r] = await Promise.all([
-      api('dashboard'), api('services'), api('fuel'), api('expenses'), api('reminders'),
+    const [data, s, f, e, r, d] = await Promise.all([
+      api('dashboard'), api('services'), api('fuel'), api('expenses'), api('reminders'), api('documents'),
     ])
     dashboard.value = data
     vehicles.value = data.vehicles || []

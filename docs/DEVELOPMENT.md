@@ -26,6 +26,11 @@ La migration initiale crée uniquement garage_vehicles. Elle ne modifie aucune t
 - Pas encore de pagination ni de recherche.
 - L'interface est volontairement réduite au CRUD initial.
 
+## Correctifs 0.10.1
+
+- Le chargement principal récupère également les références documentaires avant de les affecter à l'interface.
+- Lorsqu'un plein ou un entretien est créé ou modifié avec un kilométrage supérieur au compteur actuel, Garage met à jour le compteur du véhicule. L'enregistrement d'une opération historique ne peut jamais faire reculer le compteur.
+
 ## Documents et statistiques 0.10.0
 
 - Les documents sont copiés dans le dossier personnel `Garage/vehicule-ID` de Nextcloud Files et indexés dans `garage_documents`.

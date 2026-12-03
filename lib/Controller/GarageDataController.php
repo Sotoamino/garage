@@ -341,6 +341,7 @@ final class GarageDataController extends OCSController {
         }
         $query->executeStatement();
         $id = $query->getLastInsertId();
+        $this->syncVehicleOdometer($uid, $vehicleId, $fields['odometer_km'] ?? null);
         $read = $this->db->getQueryBuilder();
         $read->select('*')->from($table)
             ->where($read->expr()->eq('id', $read->createNamedParameter($id)))
@@ -416,6 +417,7 @@ final class GarageDataController extends OCSController {
             ->where($query->expr()->eq('id', $query->createNamedParameter($id)))
             ->andWhere($query->expr()->eq('uid', $query->createNamedParameter($uid)));
         $query->executeStatement();
+        $this->syncVehicleOdometer($uid, $vehicleId, $fields['odometer_km'] ?? null);
 
         $read = $this->db->getQueryBuilder();
         $read->select('*')->from($table)
@@ -484,6 +486,27 @@ final class GarageDataController extends OCSController {
         } finally {
             $result->closeCursor();
         }
+    }
+
+    private function syncVehicleOdometer(string $uid, int $vehicleId, mixed $odometerKm): void {
+        if ($odometerKm === null || !is_numeric($odometerKm) || (int)$odometerKm < 0) return;
+        $current = $this->db->getQueryBuilder();
+        $current->select('current_odometer_km')->from('garage_vehicles')
+            ->where($current->expr()->eq('id', $current->createNamedParameter($vehicleId)))
+            ->andWhere($current->expr()->eq('uid', $current->createNamedParameter($uid)))
+            ->andWhere($current->expr()->isNull('deleted_at'));
+        $result = $current->executeQuery();
+        try { $stored = $result->fetchOne(); }
+        finally { $result->closeCursor(); }
+        if ($stored !== false && $stored !== null && (int)$stored >= (int)$odometerKm) return;
+        $update = $this->db->getQueryBuilder();
+        $update->update('garage_vehicles')
+            ->set('current_odometer_km', $update->createNamedParameter((int)$odometerKm))
+            ->set('updated_at', $update->createNamedParameter(time()))
+            ->where($update->expr()->eq('id', $update->createNamedParameter($vehicleId)))
+            ->andWhere($update->expr()->eq('uid', $update->createNamedParameter($uid)))
+            ->andWhere($update->expr()->isNull('deleted_at'))
+            ->executeStatement();
     }
 
     private function unauthorized(): DataResponse {

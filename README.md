@@ -15,6 +15,8 @@ Le conteneur Nextcloud n'a pas besoin de Node.js ni de npm : le frontend est com
 
 ## État
 
+La version 0.10.1 corrige le chargement du dossier documentaire et synchronise automatiquement le compteur du véhicule à la hausse lorsqu'un kilométrage plus récent est enregistré sur un plein ou un entretien.
+
 La version 0.10.0 ajoute un dossier documentaire lié à Nextcloud Files (véhicule, entretien, dépense), des justificatifs téléversés dans l'espace personnel et des statistiques avancées (coût au km, distance suivie, évolution annuelle et urgence des échéances). Les fichiers originaux ne sont jamais supprimés lors du retrait d'une référence Garage.
 
 La version 0.9.0 complète les outils métier avec l'édition des entretiens, pleins, dépenses et rappels, la clôture des échéances, la recherche dans les historiques et l'export CSV. La version 0.8.0 améliore l'ergonomie, la fiche véhicule, l'affichage des photos et la pertinence de la recherche Wikimedia Commons. Les images externes sont autorisées uniquement depuis le domaine officiel `upload.wikimedia.org` via la politique CSP de la page Garage.
