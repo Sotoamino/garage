@@ -209,3 +209,26 @@
 .data-table tbody tr { transition:background .15s ease; }
 .data-table tbody tr:hover { background:rgba(54,123,232,.07); }
 @media (max-width:760px) { .table-search { width:100%; max-width:none; }.panel-title:has(.table-search) { align-items:flex-start; flex-direction:column; }.topbar-actions .export-button { display:none; } }
+
+
+/* Garage 0.10 — documents and analytics */
+.document-upload-panel { border-color:#2b4668; }
+.document-upload-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; align-items:end; }
+.document-upload-grid label { display:grid; gap:7px; color:#aebfd8; font-size:10px; font-weight:700; }
+.document-upload-grid input,.document-upload-grid select { min-width:0; width:100%; min-height:40px; padding:9px 11px; border:1px solid var(--g-line); border-radius:9px; background:#0b1526; color:var(--g-text); font-size:11px; }
+.document-upload-grid .document-file-input { grid-column:1/-1; }
+.document-upload-grid .primary-button { justify-self:start; }
+.document-upload-note,.stats-footnote { margin:13px 0 0; color:#8297b4; font-size:10px; line-height:1.6; }
+.document-list { display:grid; gap:8px; }
+.document-row { display:flex; align-items:center; gap:13px; padding:12px; border:1px solid #263a56; border-radius:10px; background:#0d192b; min-width:0; }
+.document-file-icon { flex:0 0 42px; display:grid; place-items:center; height:42px; border-radius:9px; background:#1b3555; color:#bcd8ff; font-size:10px; font-weight:900; }
+.document-row-copy { flex:1; min-width:0; display:grid; gap:4px; }
+.document-row-copy b { color:#e0eaf8; font-size:11px; overflow-wrap:anywhere; }
+.document-row-copy small { color:#8195b1; font-size:9px; overflow-wrap:anywhere; }
+.document-row a { text-decoration:none; white-space:nowrap; }
+.annual-trend { display:grid; gap:14px; }
+.annual-trend-row { display:grid; gap:7px; }
+.annual-trend-row>div:first-child { display:flex; justify-content:space-between; gap:12px; color:#d5e2f5; font-size:11px; }
+.annual-trend-row strong { font-variant-numeric:tabular-nums; }
+.annual-trend-row .stats-track span { display:block; height:100%; border-radius:99px; background:linear-gradient(90deg,#327bd5,#69aaff); }
+@media(max-width:680px) { .document-upload-grid { grid-template-columns:1fr; }.document-row { flex-wrap:wrap; }.document-row-copy { flex-basis:calc(100% - 60px); }.document-row a { margin-left:55px; } }

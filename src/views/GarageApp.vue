@@ -8,6 +8,13 @@ const services = ref([])
 const fuelEntries = ref([])
 const expenses = ref([])
 const reminders = ref([])
+const documents = ref([])
+const documentUploading = ref(false)
+const documentFile = ref(null)
+const documentVehicleId = ref('')
+const documentTargetType = ref('vehicle')
+const documentTargetId = ref('')
+const documentLabel = ref('')
 const loading = ref(true)
 const saving = ref(false)
 const error = ref('')
@@ -71,6 +78,48 @@ const averageConsumption = computed(() => {
   }
   return totalKm > 0 ? totalLiters / totalKm * 100 : null
 })
+const vehicleAnalytics = computed(() => {
+  const rows = selectedVehicle.value === 'all' ? vehicles.value : vehicles.value.filter(v => String(v.id) === String(selectedVehicle.value))
+  return rows.map(vehicle => {
+    const fuel = fuelEntries.value.filter(x => Number(x.vehicle_id) === Number(vehicle.id))
+    const service = services.value.filter(x => Number(x.vehicle_id) === Number(vehicle.id))
+    const other = expenses.value.filter(x => Number(x.vehicle_id) === Number(vehicle.id))
+    const fuelTotal = fuel.reduce((a,x)=>a+Number(x.total_cents||0),0)
+    const serviceTotal = service.reduce((a,x)=>a+Number(x.total_cents||0),0)
+    const otherTotal = other.reduce((a,x)=>a+Number(x.amount_cents||0),0)
+    const odometers = [...fuel.map(x=>Number(x.odometer_km||0)),...service.map(x=>Number(x.odometer_km||0))].filter(x=>x>0)
+    const firstKm = odometers.length ? Math.min(...odometers) : null
+    const currentKm = Math.max(Number(vehicle.current_odometer_km||0), ...(odometers.length ? odometers : [0]))
+    const distance = firstKm !== null && currentKm > firstKm ? currentKm-firstKm : 0
+    const total = fuelTotal + serviceTotal + otherTotal
+    return { ...vehicle, total, fuelTotal, serviceTotal, otherTotal, distance, costPerKm:distance>0?total/100/distance:null }
+  })
+})
+const annualTrend = computed(() => {
+  const totals = new Map()
+  const add = (date, amount) => { if (!date) return; const year=String(date).slice(0,4); totals.set(year,(totals.get(year)||0)+Number(amount||0)) }
+  filtered(fuelEntries.value).forEach(x=>add(x.fill_date,x.total_cents))
+  filtered(services.value).forEach(x=>add(x.service_date,x.total_cents))
+  filtered(expenses.value).forEach(x=>add(x.expense_date,x.amount_cents))
+  const max = Math.max(1,...totals.values())
+  return [...totals.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([year,amount])=>({year,amount,amountLabel:money(amount),percent:Math.max(3,amount/max*100)}))
+})
+const reminderState = row => {
+  if (row.status === 'done') return {label:'Terminé',tone:'done'}
+  const vehicle=vehicles.value.find(v=>Number(v.id)===Number(row.vehicle_id))
+  const odo=Number(vehicle?.current_odometer_km||0)
+  if (row.due_odometer_km && odo>0) {
+    const remaining=Number(row.due_odometer_km)-odo
+    if (remaining<=0) return {label:'En retard',tone:'late'}
+    if (remaining<=1000) return {label:'Bientôt · '+remaining.toLocaleString('fr-FR')+' km',tone:'soon'}
+  }
+  if (row.due_date) {
+    const days=Math.ceil((new Date(row.due_date+'T12:00:00')-new Date(new Date().toDateString()))/86400000)
+    if (days<0) return {label:'En retard',tone:'late'}
+    if (days<=30) return {label:'Bientôt · '+days+' j',tone:'soon'}
+  }
+  return {label:'À venir',tone:'open'}
+}
 const expenseBreakdown = computed(() => {
   const fuel = filtered(fuelEntries.value).reduce((a,x)=>a+Number(x.total_cents||0),0)
   const service = filtered(services.value).reduce((a,x)=>a+Number(x.total_cents||0),0)
@@ -118,6 +167,8 @@ async function refresh() {
     fuelEntries.value = f || []
     expenses.value = e || []
     reminders.value = r || []
+    documents.value = d || []
+    if (!documentVehicleId.value && vehicles.value.length) documentVehicleId.value = String(vehicles.value[0].id)
   } catch (e) {
     error.value = e.message || 'Impossible de charger Garage.'
   } finally { loading.value = false }
@@ -360,6 +411,34 @@ function exportCsv() {
   link.click()
   URL.revokeObjectURL(url)
 }
+async function uploadDocument() {
+  const file = documentFile.value?.files?.[0]
+  if (!file) { error.value = 'Choisissez un fichier.'; return }
+  if (!documentVehicleId.value) { error.value = 'Choisissez un véhicule.'; return }
+  if (documentTargetType.value !== 'vehicle' && !documentTargetId.value) { error.value = 'Choisissez une opération à laquelle rattacher le document.'; return }
+  documentUploading.value = true; error.value = ''
+  const data = new FormData()
+  data.append('file', file)
+  data.append('vehicleId', String(documentVehicleId.value))
+  data.append('targetType', documentTargetType.value)
+  if (documentTargetType.value !== 'vehicle') data.append('targetId', documentTargetId.value)
+  data.append('label', documentLabel.value)
+  try {
+    const response = await fetch(apiUrl('documents'), { method:'POST', headers:{Accept:'application/json','OCS-APIRequest':'true'}, body:data })
+    const json = await response.json()
+    if (!response.ok || json?.ocs?.meta?.status === 'failure') throw new Error(json?.ocs?.data?.message || json?.ocs?.meta?.message || 'Échec du transfert')
+    notice.value = 'Document ajouté à Nextcloud Files.'
+    documentFile.value.value = ''; documentLabel.value = ''; documentTargetId.value = ''
+    await refresh()
+  } catch(e) { error.value = e.message }
+  finally { documentUploading.value = false }
+}
+const documentUrl = doc => OC.generateUrl('/apps/files/?dir=' + encodeURIComponent('/' + doc.file_path.split('/').slice(0,-1).join('/')) + '&openfile=' + encodeURIComponent(doc.file_id))
+async function removeDocument(doc) {
+  if (!window.confirm('Retirer ce document de Garage ? Le fichier original restera dans Nextcloud Files.')) return
+  try { await api('documents/' + doc.id,{method:'DELETE'}); await refresh(); notice.value='Référence retirée. Le fichier original est conservé.' }
+  catch(e) { error.value=e.message }
+}
 function navTo(id) { recordSearch.value = ''; page.value = id; error.value = ''; notice.value = ''; if (id === 'fuel' && budgetStatus.value.connected) loadBudgetTransactions() }
 onMounted(async () => { await refresh(); await loadBudget() })
 </script>
@@ -377,7 +456,7 @@ onMounted(async () => { await refresh(); await loadBudget() })
       </nav>
       <div class="sidebar-bottom">
         <div class="sidebar-user"><span class="user-avatar">L</span><span><b>Mon espace</b><small>Personnel</small></span></div>
-        <span class="sidebar-version">GARAGE · 0.8.0</span>
+        <span class="sidebar-version">GARAGE · 0.10.0</span>
       </div>
     </aside>
 
@@ -475,17 +554,37 @@ onMounted(async () => { await refresh(); await loadBudget() })
       </section>
 
       <section v-else-if="page === 'statistics'" class="page-content">
-        <div class="page-heading"><div><span class="eyebrow">ANALYSE DU PARC</span><h1>Statistiques</h1><p>Comprenez le coût d'utilisation et l'évolution de votre parc automobile.</p></div></div>
-        <div class="metric-grid compact"><article class="metric-card"><span class="metric-icon green">€</span><div><small>COÛTS ENREGISTRÉS</small><strong>{{ money(filtered(expenses).reduce((a,x)=>a+Number(x.amount_cents||0),0)+filtered(services).reduce((a,x)=>a+Number(x.total_cents||0),0)+filtered(fuelEntries).reduce((a,x)=>a+Number(x.total_cents||0),0)) }}</strong><em>sur le périmètre sélectionné</em></div></article><article class="metric-card"><span class="metric-icon violet">⛽</span><div><small>CONSOMMATION MOYENNE</small><strong>{{ averageConsumption === null ? '—' : averageConsumption.toFixed(1).replace('.',',') + ' L/100' }}</strong><em>calculée entre pleins complets</em></div></article><article class="metric-card"><span class="metric-icon blue">🔧</span><div><small>ENTRETIENS</small><strong>{{ filtered(services).length }}</strong><em>interventions enregistrées</em></div></article></div>
+        <div class="page-heading"><div><span class="eyebrow">ANALYSE DU PARC</span><h1>Statistiques avancées</h1><p>Coût d'utilisation, kilométrage suivi et évolution annuelle par véhicule.</p></div><button class="secondary-button" @click="exportCsv">Exporter les données ↗</button></div>
+        <div class="metric-grid compact">
+          <article class="metric-card"><span class="metric-icon green">€</span><div><small>COÛTS CUMULÉS</small><strong>{{ money(vehicleAnalytics.reduce((a,x)=>a+x.total,0)) }}</strong><em>carburant + entretien + dépenses</em></div></article>
+          <article class="metric-card"><span class="metric-icon violet">↗</span><div><small>COÛT MOYEN AU KM</small><strong>{{ vehicleAnalytics.some(x=>x.costPerKm!==null) ? (vehicleAnalytics.filter(x=>x.costPerKm!==null).reduce((a,x)=>a+x.total,0)/100/vehicleAnalytics.filter(x=>x.costPerKm!==null).reduce((a,x)=>a+x.distance,0)).toLocaleString('fr-FR',{style:'currency',currency:'EUR',maximumFractionDigits:3}) : '—' }}</strong><em>sur la distance enregistrée</em></div></article>
+          <article class="metric-card"><span class="metric-icon blue">◷</span><div><small>KILOMÈTRES SUIVIS</small><strong>{{ vehicleAnalytics.reduce((a,x)=>a+x.distance,0).toLocaleString('fr-FR') }} km</strong><em>écart premier relevé / compteur actuel</em></div></article>
+          <article class="metric-card"><span class="metric-icon amber">!</span><div><small>ÉCHÉANCES À TRAITER</small><strong>{{ reminders.filter(r=>r.status==='open' && ['late','soon'].includes(reminderState(r).tone)).length }}</strong><em>retard ou échéance proche</em></div></article>
+        </div>
+        <section class="panel"><div class="panel-title"><div><span class="eyebrow">COÛT PAR VÉHICULE</span><h2>Coût d'utilisation</h2></div></div><div class="data-table-wrap"><table class="data-table"><thead><tr><th>VÉHICULE</th><th>DISTANCE SUIVIE</th><th>CARBURANT</th><th>ENTRETIEN</th><th>AUTRES</th><th>COÛT TOTAL</th><th>COÛT / KM</th></tr></thead><tbody><tr v-for="v in vehicleAnalytics" :key="v.id"><td><b>{{ v.name }}</b><small>{{ v.registration || v.model || '—' }}</small></td><td>{{ v.distance ? v.distance.toLocaleString('fr-FR')+' km' : '—' }}</td><td>{{ money(v.fuelTotal) }}</td><td>{{ money(v.serviceTotal) }}</td><td>{{ money(v.otherTotal) }}</td><td class="amount">{{ money(v.total) }}</td><td class="amount">{{ v.costPerKm===null ? '—' : v.costPerKm.toLocaleString('fr-FR',{style:'currency',currency:'EUR',maximumFractionDigits:3})+'/km' }}</td></tr></tbody></table></div><p class="stats-footnote">Le coût au kilomètre utilise les opérations saisies dans Garage et la distance entre le premier kilométrage disponible (plein ou entretien) et le compteur actuel du véhicule. Prix d'achat et coûts non renseignés exclus.</p></section>
         <div class="dashboard-lower-grid">
-          <section class="panel"><div class="panel-title"><div><span class="eyebrow">RÉPARTITION</span><h2>Répartition des coûts</h2></div></div><div v-if="expenseBreakdown.length" class="stats-breakdown"><div v-for="item in expenseBreakdown" :key="item.label" class="stats-breakdown-row"><div><b>{{ item.label }}</b><strong>{{ money(item.amount) }}</strong></div><div class="stats-track"><span :class="item.color" :style="{width:item.percent+'%'}"></span></div><small>{{ item.percent.toFixed(1).replace('.',',') }} %</small></div></div><div v-else class="panel-empty">Les statistiques apparaîtront lorsque tu auras enregistré des opérations.</div></section>
-          <section class="panel"><div class="panel-title"><div><span class="eyebrow">ACTIVITÉ</span><h2>Volume de suivi</h2></div></div><div class="stats-kpis"><div><span>Pleins enregistrés</span><b>{{ filtered(fuelEntries).length }}</b></div><div><span>Entretiens</span><b>{{ filtered(services).length }}</b></div><div><span>Autres dépenses</span><b>{{ filtered(expenses).length }}</b></div><div><span>Rappels ouverts</span><b>{{ filtered(reminders).filter(r=>r.status==='open').length }}</b></div></div></section>
+          <section class="panel"><div class="panel-title"><div><span class="eyebrow">ÉVOLUTION</span><h2>Dépenses par année</h2></div></div><div v-if="annualTrend.length" class="annual-trend"><div v-for="item in annualTrend" :key="item.year" class="annual-trend-row"><div><b>{{ item.year }}</b><strong>{{ item.amountLabel }}</strong></div><div class="stats-track"><span :style="{width:item.percent+'%'}"></span></div></div></div><div v-else class="panel-empty">Aucune dépense enregistrée.</div></section>
+          <section class="panel"><div class="panel-title"><div><span class="eyebrow">RÉPARTITION</span><h2>Structure des coûts</h2></div></div><div v-if="expenseBreakdown.length" class="stats-breakdown"><div v-for="item in expenseBreakdown" :key="item.label" class="stats-breakdown-row"><div><b>{{ item.label }}</b><strong>{{ money(item.amount) }}</strong></div><div class="stats-track"><span :class="item.color" :style="{width:item.percent+'%'}"></span></div><small>{{ item.percent.toFixed(1).replace('.',',') }} %</small></div></div><div v-else class="panel-empty">Les statistiques apparaîtront lorsque tu auras enregistré des opérations.</div></section>
         </div>
       </section>
 
       <section v-else-if="page === 'documents'" class="page-content">
-        <div class="page-heading"><div><span class="eyebrow">DOSSIER NUMÉRIQUE</span><h1>Documents</h1><p>Centralisez les factures, justificatifs et documents administratifs de vos véhicules.</p></div></div>
-        <section class="document-placeholder"><span>▤</span><h2>Documents Nextcloud</h2><p>Le module est prévu pour stocker les pièces dans tes fichiers Nextcloud et les rattacher à un véhicule, un entretien ou une dépense. L'interface de liaison au sélecteur de fichiers sera ajoutée avec la prochaine étape documentaire.</p><button class="subtle-button" @click="navTo('maintenance')">Voir les entretiens →</button></section>
+        <div class="page-heading"><div><span class="eyebrow">DOSSIER NUMÉRIQUE NEXTCLOUD</span><h1>Documents</h1><p>Ajoutez des factures et justificatifs dans vos fichiers Nextcloud et rattachez-les à vos véhicules ou opérations.</p></div></div>
+        <section class="panel document-upload-panel"><div class="panel-title"><div><span class="eyebrow">NOUVEAU DOCUMENT</span><h2>Ajouter un justificatif</h2></div><span class="budget-badge">15 Mo maximum</span></div>
+          <div class="document-upload-grid">
+            <label>Véhicule<select v-model="documentVehicleId"><option v-for="v in vehicles" :key="v.id" :value="String(v.id)">{{ v.name }}</option></select></label>
+            <label>Rattachement<select v-model="documentTargetType"><option value="vehicle">Dossier du véhicule</option><option value="service">Entretien</option><option value="expense">Dépense</option></select></label>
+            <label v-if="documentTargetType!=='vehicle'">Opération<select v-model="documentTargetId"><option value="">Choisir…</option><option v-for="x in (documentTargetType==='service'?services:expenses).filter(x=>String(x.vehicle_id)===String(documentVehicleId))" :key="x.id" :value="String(x.id)">{{ x.title || x.description }} · {{ dateLabel(x.service_date || x.expense_date) }}</option></select></label>
+            <label>Libellé (facultatif)<input v-model="documentLabel" placeholder="Ex. Facture vidange décembre"></label>
+            <label class="document-file-input">Fichier<input ref="documentFile" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.txt,.doc,.docx,.xls,.xlsx" /></label>
+            <button class="primary-button" :disabled="documentUploading || !vehicles.length" @click="uploadDocument">{{ documentUploading ? 'Envoi vers Nextcloud…' : 'Ajouter le document' }}</button>
+          </div>
+          <p class="document-upload-note">Le fichier est copié dans votre espace Nextcloud, dans <b>Fichiers / Garage / vehicule-ID</b>. Retirer un document de Garage ne supprime jamais le fichier original.</p>
+        </section>
+        <section class="panel"><div class="panel-title"><div><span class="eyebrow">ARCHIVES</span><h2>Mes documents</h2></div><span class="budget-badge">{{ filtered(documents).length }} fichier(s)</span></div>
+          <div v-if="filtered(documents).length" class="document-list"><article v-for="doc in filtered(documents)" :key="doc.id" class="document-row"><span class="document-file-icon">{{ doc.mime_type==='application/pdf'?'PDF':doc.mime_type.startsWith('image/')?'IMG':'DOC' }}</span><div class="document-row-copy"><b>{{ doc.label || doc.file_name }}</b><small>{{ vehicleName(doc.vehicle_id) }} · {{ doc.file_name }}</small><small>{{ doc.target_type==='vehicle'?'Dossier véhicule':doc.target_type==='service'?'Entretien':'Dépense' }} · {{ (Number(doc.file_size)/1024/1024).toFixed(2) }} Mo · {{ dateLabel(new Date(Number(doc.created_at)*1000).toISOString().slice(0,10)) }}</small></div><a class="subtle-button" :href="documentUrl(doc)" target="_blank" rel="noopener noreferrer">Ouvrir ↗</a><button class="row-delete" title="Retirer le lien" @click="removeDocument(doc)">×</button></article></div>
+          <div v-else class="panel-empty">Aucun document pour ce filtre. Ajoutez une facture ou un justificatif pour commencer.</div>
+        </section>
       </section>
 
       <section v-else-if="page === 'settings'" class="page-content">

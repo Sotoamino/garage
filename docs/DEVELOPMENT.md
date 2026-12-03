@@ -26,6 +26,14 @@ La migration initiale crée uniquement garage_vehicles. Elle ne modifie aucune t
 - Pas encore de pagination ni de recherche.
 - L'interface est volontairement réduite au CRUD initial.
 
+## Documents et statistiques 0.10.0
+
+- Les documents sont copiés dans le dossier personnel `Garage/vehicule-ID` de Nextcloud Files et indexés dans `garage_documents`.
+- Formats acceptés : PDF, JPEG, PNG, WebP, HEIC, texte et formats bureautiques courants, limite de 15 Mo par fichier.
+- Le rattachement peut viser le véhicule, un entretien ou une dépense. Supprimer une référence dans Garage ne supprime pas le fichier Nextcloud.
+- Les statistiques calculent le coût d'exploitation au kilomètre sur la distance entre le premier kilométrage disponible et le compteur actuel saisi sur la fiche véhicule. Le prix d'achat n'est pas inclus.
+- L'urgence des rappels est calculée à partir du compteur actuel (seuil proche : 1 000 km) et de la date (seuil proche : 30 jours). Le statut métier du rappel n'est pas modifié automatiquement.
+
 ## Outils de productivité 0.9.0
 
 - Les registres proposent une recherche textuelle côté interface.
