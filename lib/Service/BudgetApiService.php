@@ -6,7 +6,6 @@ namespace OCA\Garage\Service;
 
 use OCP\Http\Client\IClientService;
 use OCP\IConfig;
-use OCP\IURLGenerator;
 use OCP\Security\ICrypto;
 use RuntimeException;
 
@@ -15,7 +14,6 @@ final class BudgetApiService {
         private IClientService $clients,
         private IConfig $config,
         private ICrypto $crypto,
-        private IURLGenerator $urlGenerator,
     ) {
     }
 
@@ -65,7 +63,8 @@ final class BudgetApiService {
     }
 
     private function request(string $uid, string $password, string $method, string $path, array $body = []): array {
-        $base = rtrim($this->urlGenerator->getAbsoluteURL('/ocs/v2.php/apps/budget/api/v1'), '/');
+        // Appels locaux au serveur Nextcloud : évite le détour par le DNS public, TLS et le reverse proxy.
+        $base = 'http://127.0.0.1/ocs/v2.php/apps/budget/api/v1';
         $url = $base . '/' . ltrim($path, '/');
         $headers = [
             'Accept' => 'application/json',
