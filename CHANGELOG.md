@@ -15,6 +15,9 @@ Le conteneur Nextcloud n'a pas besoin de Node.js ni de npm : le frontend est com
 
 ## État
 
+La version 0.13.1 enrichit l'import Budget : pagination des transactions par lots de 200, recherche étendue aux tags Budget, affichage de l'indicateur de justificatif (`has_receipt`) et des tags présents sur chaque transaction. Les justificatifs restent dans Budget à ce stade ; Garage indique leur présence sans les copier ni modifier les fichiers sources.
+
+
 La version 0.13.0 ajoute un véritable panneau d'import manuel des dépenses Budget : sélection multi-comptes, filtres par période et recherche, exclusion des transactions déjà rapprochées, puis ouverture du formulaire de plein prérempli. Le rapprochement conserve l'identifiant Budget et ne crée pas de deuxième dépense bancaire. Les données manquantes (litres, prix au litre et kilométrage) restent à saisir ; aucune conversion automatique hasardeuse n'est faite. Les comptes proposés pour les opérations Garage sont limités aux comptes personnels EUR ouverts.
 
 

@@ -256,3 +256,8 @@
 .budget-account-filter .check-label input{width:auto}
 .budget-import-search{display:flex;flex-direction:column;gap:.75rem;min-width:0}
 @media(max-width:700px){.budget-import-filters{grid-template-columns:1fr}}
+
+/* Budget receipt and tag metadata */
+.budget-receipt-badge{display:inline-flex;align-items:center;margin-left:.4rem;padding:.1rem .4rem;border-radius:999px;background:var(--color-background-hover);font-size:.72rem;color:var(--color-text-lighter)}
+.budget-tag-list{color:var(--color-text-lighter);font-size:.75rem}
+.budget-load-more{margin:.8rem auto;display:flex}
