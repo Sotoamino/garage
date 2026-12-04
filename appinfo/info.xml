@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
+    <id>garage</id>
+    <name>Garage</name>
+    <summary>Tableau de bord personnel de gestion automobile</summary>
+    <description>Gérez votre parc automobile et centralisez les informations de vos véhicules.</description>
+    <version>0.13.1</version>
+    <licence>agpl</licence>
+    <author>Garage contributors</author>
+    <namespace>Garage</namespace>
+    <category>organization</category>
+    <dependencies>
+        <nextcloud min-version="35" />
+        <php min-version="8.3" />
+    </dependencies>
+    <navigations>
+        <navigation>
+            <id>garage</id>
+            <name>Garage</name>
+            <route>garage.page.index</route>
+            <icon>app.svg</icon>
+            <order>20</order>
+            <type>link</type>
+        </navigation>
+    </navigations>
+</info>

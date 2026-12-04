@@ -1,0 +1,14 @@
+{
+  "name": "sotoamino/garage",
+  "description": "Personal vehicle management for Nextcloud",
+  "type": "project",
+  "license": "AGPL-3.0-or-later",
+  "autoload": {
+    "psr-4": {
+      "OCA\\Garage\\": "lib/"
+    }
+  },
+  "require": {
+    "php": "^8.3"
+  }
+}
