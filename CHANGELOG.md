@@ -15,6 +15,8 @@ Le conteneur Nextcloud n'a pas besoin de Node.js ni de npm : le frontend est com
 
 ## État
 
+La version 0.11.2 corrige l'intégration Budget en autorisant explicitement l'adresse locale uniquement pour la requête HTTP vers l'API Budget. La protection SSRF globale de Nextcloud reste activée.
+
 La version 0.11.1 corrige le routage de l'intégration Budget : les appels OCS sont envoyés à l'instance Nextcloud via `127.0.0.1`, plutôt que via l'URL publique.
 
 

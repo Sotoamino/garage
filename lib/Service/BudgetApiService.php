@@ -71,7 +71,13 @@ final class BudgetApiService {
             'OCS-APIRequest' => 'true',
             'Authorization' => 'Basic ' . base64_encode($uid . ':' . $password),
         ];
-        $options = ['headers' => $headers, 'timeout' => 15, 'allow_redirects' => ['max' => 0]];
+        $options = [
+            'headers' => $headers,
+            'timeout' => 15,
+            'allow_redirects' => ['max' => 0],
+            // Autorisation locale limitée à cet appel vers l'API Budget de cette instance.
+            'nextcloud' => ['allow_local_address' => true],
+        ];
         if ($method === 'POST') {
             $headers['Content-Type'] = 'application/x-www-form-urlencoded';
             $options['headers'] = $headers;
