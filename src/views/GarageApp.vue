@@ -478,7 +478,7 @@ onMounted(async () => { await refresh(); await loadBudget() })
       </nav>
       <div class="sidebar-bottom">
         <div class="sidebar-user"><span class="user-avatar">L</span><span><b>Mon espace</b><small>Personnel</small></span></div>
-        <span class="sidebar-version">GARAGE · 0.11.0</span>
+        <span class="sidebar-version">GARAGE · 0.11.1</span>
       </div>
     </aside>
 
