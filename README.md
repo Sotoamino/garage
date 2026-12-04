@@ -15,6 +15,8 @@ Le conteneur Nextcloud n'a pas besoin de Node.js ni de npm : le frontend est com
 
 ## État
 
+La version 0.11.1 corrige l'appel à l'API Budget en utilisant l'interface HTTP locale de Nextcloud, sans repasser par le nom de domaine public et le reverse proxy.
+
 La version 0.11.0 affiche automatiquement sur le tableau de bord les prochaines échéances déduites des entretiens enregistrés (date et/ou kilométrage), avec signalement des échéances proches ou dépassées et accès direct à la modification de l'entretien source. Ces échéances sont calculées à l'affichage : aucun rappel n'est créé en doublon dans la base.
 
 
