@@ -15,6 +15,9 @@ Le conteneur Nextcloud n'a pas besoin de Node.js ni de npm : le frontend est com
 
 ## État
 
+La version 0.11.0 ajoute au tableau de bord une vue des prochaines échéances d'entretien calculées depuis les champs « prochaine date » et « prochain kilométrage » du carnet d'entretien. Les échéances proches et dépassées sont mises en évidence ; l'entretien source reste modifiable directement. Aucun rappel artificiel n'est créé.
+
+
 La version 0.8.0 améliore l'ergonomie, la fiche véhicule, l'affichage des photos et la pertinence de la recherche Wikimedia Commons. Les images externes sont autorisées uniquement depuis le domaine officiel `upload.wikimedia.org` via la politique CSP de la page Garage.
 
 La version 0.7.0 ajoute la recherche de photos de véhicules sur Wikimedia Commons, avec choix de l'image, conservation de l'auteur, de la licence et de la page source. La version 0.6.0 apporte un espace de gestion automobile pleine largeur : profils de véhicules, carnet d'entretien, carburant, dépenses, échéances et première intégration à l'API REST de Budget pour créer une dépense à partir d'un plein. Les données Garage restent isolées par UID Nextcloud. Budget conserve la synchronisation bancaire ; Garage ne se connecte jamais directement aux banques.

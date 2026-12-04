@@ -15,6 +15,9 @@ Le conteneur Nextcloud n'a pas besoin de Node.js ni de npm : le frontend est com
 
 ## État
 
+La version 0.11.0 affiche automatiquement sur le tableau de bord les prochaines échéances déduites des entretiens enregistrés (date et/ou kilométrage), avec signalement des échéances proches ou dépassées et accès direct à la modification de l'entretien source. Ces échéances sont calculées à l'affichage : aucun rappel n'est créé en doublon dans la base.
+
+
 La version 0.10.3 indique désormais les références documentaires dont le fichier source n'existe plus dans Nextcloud Files.
 
 La version 0.10.2 renforce les contrôles serveur : champs obligatoires à la création, dates calendaires valides et kilométrage de prochaine révision non négatif lors d'une modification.

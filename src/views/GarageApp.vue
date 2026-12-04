@@ -104,6 +104,28 @@ const annualTrend = computed(() => {
   const max = Math.max(1,...totals.values())
   return [...totals.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([year,amount])=>({year,amount,amountLabel:money(amount),percent:Math.max(3,amount/max*100)}))
 })
+const serviceFollowUps = computed(() => {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  return filtered(services.value)
+    .filter(row => row.next_due_date || row.next_due_km !== null && row.next_due_km !== '')
+    .map(row => {
+      const vehicle = vehicles.value.find(v => Number(v.id) === Number(row.vehicle_id))
+      const currentKm = Number(vehicle?.current_odometer_km || 0)
+      const dueKm = row.next_due_km !== null && row.next_due_km !== '' ? Number(row.next_due_km) : null
+      const remainingKm = dueKm !== null && currentKm > 0 ? dueKm - currentKm : null
+      const dueDate = row.next_due_date ? new Date(row.next_due_date + 'T12:00:00') : null
+      const remainingDays = dueDate ? Math.ceil((dueDate - today) / 86400000) : null
+      const overdue = remainingKm !== null && remainingKm <= 0 || remainingDays !== null && remainingDays < 0
+      const soon = !overdue && (remainingKm !== null && remainingKm <= 1000 || remainingDays !== null && remainingDays <= 30)
+      const detail = [
+        dueDate ? 'date : ' + dateLabel(row.next_due_date) : '',
+        dueKm !== null ? 'kilométrage : ' + dueKm.toLocaleString('fr-FR') + ' km' : '',
+      ].filter(Boolean).join(' · ')
+      return { ...row, followUpTone: overdue ? 'late' : soon ? 'soon' : 'open', followUpLabel: overdue ? 'En retard' : soon ? 'Bientôt' : 'À venir', followUpDetail: detail }
+    })
+    .sort((a, b) => ({ late: 0, soon: 1, open: 2 }[a.followUpTone] - { late: 0, soon: 1, open: 2 }[b.followUpTone]) || String(a.next_due_date || '9999').localeCompare(String(b.next_due_date || '9999')))
+})
 const reminderState = row => {
   if (row.status === 'done') return {label:'Terminé',tone:'done'}
   const vehicle=vehicles.value.find(v=>Number(v.id)===Number(row.vehicle_id))
@@ -456,7 +478,7 @@ onMounted(async () => { await refresh(); await loadBudget() })
       </nav>
       <div class="sidebar-bottom">
         <div class="sidebar-user"><span class="user-avatar">L</span><span><b>Mon espace</b><small>Personnel</small></span></div>
-        <span class="sidebar-version">GARAGE · 0.10.0</span>
+        <span class="sidebar-version">GARAGE · 0.11.0</span>
       </div>
     </aside>
 
@@ -502,6 +524,17 @@ onMounted(async () => { await refresh(); await loadBudget() })
             </div>
             <div v-else class="panel-empty">Aucune échéance enregistrée.<button class="subtle-button" @click="openModal('reminder')">＋ Programmer une échéance</button></div>
             <button v-if="filtered(reminders).length" class="panel-add" @click="openModal('reminder')">＋ Ajouter une échéance</button>
+            <div v-if="serviceFollowUps.length" class="service-followups">
+              <div class="eyebrow">ISSUES DU CARNET D’ENTRETIEN</div>
+              <div class="reminder-list">
+                <div v-for="s in serviceFollowUps.slice(0,4)" :key="'service-due-'+s.id" class="reminder-row">
+                  <span class="reminder-symbol">🔧</span>
+                  <div class="reminder-copy"><b>{{ s.title }}</b><small>{{ vehicleName(s.vehicle_id) }} · {{ s.followUpDetail }}</small></div>
+                  <span :class="['reminder-status','status-'+s.followUpTone]">{{ s.followUpLabel }}</span>
+                  <button class="row-edit" @click="openModal('service',s)" title="Modifier l’entretien">✎</button>
+                </div>
+              </div>
+            </div>
           </section>
         </div>
 
