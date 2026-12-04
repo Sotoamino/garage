@@ -30,13 +30,16 @@ final class BudgetController extends OCSController {
     }
 
     #[NoAdminRequired]
-    public function connect(string $appPassword): DataResponse {
+    public function connect(string $appPassword, string $loginName = ''): DataResponse {
         $uid = $this->uid();
         if ($uid === null) return $this->unauthorized();
+        if (trim($appPassword) === '') return new DataResponse(['message' => 'Le mot de passe d’application est obligatoire.'], Http::STATUS_BAD_REQUEST);
         try {
-            return new DataResponse($this->budget->connect($uid, $appPassword));
+            return new DataResponse($this->budget->connect($uid, $loginName, $appPassword));
+        } catch (RuntimeException $exception) {
+            return new DataResponse(['message' => $exception->getMessage()], Http::STATUS_BAD_GATEWAY);
         } catch (\Throwable $exception) {
-            return new DataResponse(['message' => $exception->getMessage()], Http::STATUS_BAD_REQUEST);
+            return new DataResponse(['message' => 'Erreur interne pendant la connexion Budget. Consultez le journal Garage Budget.'], Http::STATUS_INTERNAL_SERVER_ERROR);
         }
     }
 
@@ -49,14 +52,10 @@ final class BudgetController extends OCSController {
     }
 
     #[NoAdminRequired]
-    public function accounts(): DataResponse {
-        return $this->read('accounts');
-    }
+    public function accounts(): DataResponse { return $this->read('accounts'); }
 
     #[NoAdminRequired]
-    public function categories(): DataResponse {
-        return $this->read('categories', ['type' => 'expense']);
-    }
+    public function categories(): DataResponse { return $this->read('categories', ['type' => 'expense']); }
 
     #[NoAdminRequired]
     public function transactions(?string $search = null, int $limit = 50, int $offset = 0): DataResponse {
@@ -69,17 +68,10 @@ final class BudgetController extends OCSController {
     public function createTransaction(int $accountId, ?int $categoryId, string $date, string $amount, string $description, ?string $vendor = null, ?string $notes = null, ?string $idempotencyKey = null): DataResponse {
         $uid = $this->uid();
         if ($uid === null) return $this->unauthorized();
-        if (!preg_match('/^\d+(\.\d{1,2})?$/', $amount) || (float)$amount <= 0) {
-            return new DataResponse(['message' => 'Montant Budget invalide.'], Http::STATUS_BAD_REQUEST);
-        }
+        if (!preg_match('/^\d+(\.\d{1,2})?$/', $amount) || (float)$amount <= 0) return new DataResponse(['message' => 'Montant Budget invalide.'], Http::STATUS_BAD_REQUEST);
         $body = [
-            'account_id' => $accountId,
-            'date' => $date,
-            'amount' => $amount,
-            'type' => 'debit',
-            'description' => $description,
-            'vendor' => $vendor ?? '',
-            'notes' => $notes ?? '',
+            'account_id' => $accountId, 'date' => $date, 'amount' => $amount, 'type' => 'debit',
+            'description' => $description, 'vendor' => $vendor ?? '', 'notes' => $notes ?? '',
             'idempotency_key' => $idempotencyKey ?? bin2hex(random_bytes(16)),
         ];
         if ($categoryId !== null) $body['category_id'] = $categoryId;

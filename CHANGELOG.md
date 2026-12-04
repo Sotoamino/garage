@@ -15,6 +15,8 @@ Le conteneur Nextcloud n'a pas besoin de Node.js ni de npm : le frontend est com
 
 ## État
 
+La version 0.12.0 améliore l'intégration Budget : l'identifiant de connexion utilisé lors de la création du mot de passe d'application est configurable et conservé avec le secret chiffré. Les échanges HTTP disposent d'un journal dédié `garage-budget.log`, avec identifiants de diagnostic, durées, statuts HTTP/OCS et exceptions, sans journaliser les mots de passe, les en-têtes d'authentification ni les données bancaires. Les erreurs affichées distinguent désormais les problèmes de transport, d'authentification, de redirection et de réponse OCS.
+
 La version 0.11.2 corrige l'intégration Budget en autorisant explicitement l'adresse locale uniquement pour la requête HTTP vers l'API Budget. La protection SSRF globale de Nextcloud reste activée.
 
 La version 0.11.1 corrige le routage de l'intégration Budget : les appels OCS sont envoyés à l'instance Nextcloud via `127.0.0.1`, plutôt que via l'URL publique.

@@ -29,6 +29,8 @@ const budgetCategories = ref([])
 const budgetTransactions = ref([])
 const budgetTransactionsLoading = ref(false)
 const budgetPassword = ref('')
+const budgetLoginName = ref('')
+const budgetError = ref('')
 const budgetAccountId = ref('')
 const budgetCategoryId = ref('')
 const budgetLoading = ref(false)
@@ -198,6 +200,7 @@ async function refresh() {
 async function loadBudget() {
   try {
     budgetStatus.value = await api('budget/status')
+    budgetLoginName.value = budgetStatus.value.loginName || budgetStatus.value.uid || budgetLoginName.value
     if (budgetStatus.value.connected) {
       const [accounts, categories] = await Promise.all([api('budget/accounts'), api('budget/categories')])
       budgetAccounts.value = accounts || []
@@ -218,14 +221,15 @@ async function loadBudgetTransactions() {
 }
 async function connectBudget() {
   budgetLoading.value = true
-  error.value = ''
+  budgetError.value = ''
   try {
-    await api('budget/connect', { method: 'POST', body: JSON.stringify({ appPassword: budgetPassword.value }) })
+    await api('budget/connect', { method: 'POST', body: JSON.stringify({ appPassword: budgetPassword.value, loginName: budgetLoginName.value.trim() }) })
     budgetPassword.value = ''
     await loadBudget()
     notice.value = 'Budget est connecté.'
-  } catch (e) { error.value = e.message }
-  finally { budgetLoading.value = false }
+  } catch (e) {
+    budgetError.value = e.message || 'Connexion à Budget impossible.'
+  } finally { budgetLoading.value = false }
 }
 async function disconnectBudget() {
   if (!window.confirm('Déconnecter Budget de Garage ?')) return
@@ -622,7 +626,7 @@ onMounted(async () => { await refresh(); await loadBudget() })
 
       <section v-else-if="page === 'settings'" class="page-content">
         <div class="page-heading"><div><span class="eyebrow">CONNEXIONS</span><h1>Intégrations</h1><p>Connectez Garage aux applications Nextcloud que vous utilisez déjà.</p></div></div>
-        <section class="integration-card"><div class="integration-head"><span class="integration-logo">B</span><div><h2>Budget — Otherworld</h2><p>Synchronisation des dépenses et des transactions de carburant.</p></div><span :class="['integration-state', budgetStatus.connected ? 'connected' : '']">{{ budgetStatus.connected ? 'Connecté' : 'Non connecté' }}</span></div><div class="integration-details"><b>Ce qui sera synchronisé</b><ul><li>Import des transactions carburant existantes depuis Budget.</li><li>Création d'une dépense Budget lorsqu'un plein est enregistré dans Garage.</li><li>Association des deux enregistrements pour empêcher les doublons.</li><li>Conservation de la synchronisation bancaire dans Budget (aucun accès bancaire direct depuis Garage).</li></ul></div><p class="integration-note">La connexion utilise un mot de passe d'application Nextcloud dédié, chiffré côté serveur. Aucun identifiant bancaire ni accès Enable Banking n'est stocké dans Garage.</p><div v-if="!budgetStatus.connected" class="budget-connect-form"><label>Mot de passe d'application Nextcloud<input v-model="budgetPassword" type="password" autocomplete="new-password" placeholder="xxxx-xxxx-xxxx-xxxx" /></label><button class="primary-button" :disabled="budgetLoading || !budgetPassword" @click="connectBudget">{{ budgetLoading ? 'Vérification…' : 'Connecter Budget' }}</button></div><div v-else class="budget-connected-panel"><p><b>Connexion active.</b> Garage peut lire les comptes et catégories Budget et créer une transaction de dépense lors de l'enregistrement d'un plein.</p><div class="form-grid"><label>Compte utilisé par défaut<select v-model="budgetAccountId"><option v-for="a in budgetAccounts.filter(x => !x.closed && !x.shared && x.currency === 'EUR')" :key="a.id" :value="String(a.id)">{{ a.name }} · {{ a.currency }}</option></select></label><label>Catégorie carburant<select v-model="budgetCategoryId"><option value="">Sans catégorie</option><option v-for="c in budgetCategories" :key="c.id" :value="String(c.id)">{{ c.name }}</option></select></label></div><button class="secondary-button" @click="disconnectBudget">Déconnecter Budget</button></div></section>
+        <section class="integration-card"><div class="integration-head"><span class="integration-logo">B</span><div><h2>Budget — Otherworld</h2><p>Synchronisation des dépenses et des transactions de carburant.</p></div><span :class="['integration-state', budgetStatus.connected ? 'connected' : '']">{{ budgetStatus.connected ? 'Connecté' : 'Non connecté' }}</span></div><div class="integration-details"><b>Ce qui sera synchronisé</b><ul><li>Import des transactions carburant existantes depuis Budget.</li><li>Création d'une dépense Budget lorsqu'un plein est enregistré dans Garage.</li><li>Association des deux enregistrements pour empêcher les doublons.</li><li>Conservation de la synchronisation bancaire dans Budget (aucun accès bancaire direct depuis Garage).</li></ul></div><p class="integration-note">La connexion utilise un mot de passe d'application Nextcloud dédié, chiffré côté serveur. Aucun identifiant bancaire ni accès Enable Banking n'est stocké dans Garage.</p><div v-if="!budgetStatus.connected" class="budget-connect-form"><label>Identifiant utilisé lors de la création du mot de passe d’application<input v-model.trim="budgetLoginName" type="text" autocomplete="username" placeholder="UID Nextcloud ou adresse e-mail" /></label><label>Mot de passe d’application Nextcloud<input v-model="budgetPassword" type="password" autocomplete="new-password" placeholder="xxxx-xxxx-xxxx-xxxx" /></label><button class="primary-button" :disabled="budgetLoading || !budgetPassword || !budgetLoginName.trim()" @click="connectBudget">{{ budgetLoading ? 'Vérification…' : 'Connecter Budget' }}</button></div><div v-if="budgetError" class="budget-error-panel" role="alert"><b>Connexion Budget impossible</b><p>{{ budgetError }}</p><small>L’identifiant doit être exactement celui utilisé dans la session Nextcloud lorsque le mot de passe d’application a été généré (UID ou adresse e-mail). Les détails techniques sont consignés dans <code>garage-budget.log</code>.</small><button type="button" class="secondary-button" @click="budgetError = ''">Masquer</button></div><div v-else class="budget-connected-panel"><p><b>Connexion active.</b> Garage peut lire les comptes et catégories Budget et créer une transaction de dépense lors de l'enregistrement d'un plein.</p><div class="form-grid"><label>Compte utilisé par défaut<select v-model="budgetAccountId"><option v-for="a in budgetAccounts.filter(x => !x.closed && !x.shared && x.currency === 'EUR')" :key="a.id" :value="String(a.id)">{{ a.name }} · {{ a.currency }}</option></select></label><label>Catégorie carburant<select v-model="budgetCategoryId"><option value="">Sans catégorie</option><option v-for="c in budgetCategories" :key="c.id" :value="String(c.id)">{{ c.name }}</option></select></label></div><button class="secondary-button" @click="disconnectBudget">Déconnecter Budget</button></div></section>
       </section>
 
       <div v-if="loading" class="loading-overlay"><span class="spinner"></span>Chargement de votre garage…</div>
