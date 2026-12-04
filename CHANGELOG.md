@@ -15,6 +15,9 @@ Le conteneur Nextcloud n'a pas besoin de Node.js ni de npm : le frontend est com
 
 ## État
 
+La version 0.11.1 corrige le routage de l'intégration Budget : les appels OCS sont envoyés à l'instance Nextcloud via `127.0.0.1`, plutôt que via l'URL publique.
+
+
 La version 0.11.0 ajoute au tableau de bord une vue des prochaines échéances d'entretien calculées depuis les champs « prochaine date » et « prochain kilométrage » du carnet d'entretien. Les échéances proches et dépassées sont mises en évidence ; l'entretien source reste modifiable directement. Aucun rappel artificiel n'est créé.
 
 
