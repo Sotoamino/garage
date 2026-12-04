@@ -15,6 +15,9 @@ Le conteneur Nextcloud n'a pas besoin de Node.js ni de npm : le frontend est com
 
 ## État
 
+La version 0.13.0 ajoute un véritable panneau d'import manuel des dépenses Budget : sélection multi-comptes, filtres par période et recherche, exclusion des transactions déjà rapprochées, puis ouverture du formulaire de plein prérempli. Le rapprochement conserve l'identifiant Budget et ne crée pas de deuxième dépense bancaire. Les données manquantes (litres, prix au litre et kilométrage) restent à saisir ; aucune conversion automatique hasardeuse n'est faite. Les comptes proposés pour les opérations Garage sont limités aux comptes personnels EUR ouverts.
+
+
 La version 0.12.0 améliore l'intégration Budget : l'identifiant de connexion utilisé lors de la création du mot de passe d'application est configurable et conservé avec le secret chiffré. Les échanges HTTP disposent d'un journal dédié `garage-budget.log`, avec identifiants de diagnostic, durées, statuts HTTP/OCS et exceptions, sans journaliser les mots de passe, les en-têtes d'authentification ni les données bancaires. Les erreurs affichées distinguent désormais les problèmes de transport, d'authentification, de redirection et de réponse OCS.
 
 La version 0.11.2 corrige l'intégration Budget en autorisant explicitement l'adresse locale uniquement pour la requête HTTP vers l'API Budget. La protection SSRF globale de Nextcloud reste activée.
